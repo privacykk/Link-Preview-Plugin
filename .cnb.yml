@@ -1,0 +1,19 @@
+# 本仓库的主远端是 GitHub（git@github.com:privacykk/Link-Preview-Plugin.git）。
+# 原上游项目以 cnb.cool 为主远端、再同步到 GitHub，因此带有一段 git-sync 配置；
+# 本仓库方向相反，GitHub 即主远端，**默认不做任何同步**。
+#
+# 下面这段是可选的反向镜像（GitHub → cnb.cool）。默认整段注释掉：
+# 它引用的 secrets 必须是你自己的命名空间，不能沿用原作者的私有仓库。
+#
+# main:
+#   push:
+#     - imports: https://cnb.cool/privacykk/secrets/-/blob/main/cnb-sync.yml
+#       stages:
+#         - name: mirror to cnb
+#           image: tencentcom/git-sync
+#           settings:
+#             target_url: https://cnb.cool/privacykk/Link-Preview-Plugin.git
+#             auth_type: https
+#             username: ${CNB_USERNAME}
+#             password: ${CNB_ACCESS_TOKEN}
+#             push_tags: true

@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-GECZJ2NWP4"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag("js", new Date());
+
+      gtag("config", "G-GECZJ2NWP4");
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Prelook — 极速预览，无需等待</title>
+    <!-- 主题初始化：必须在样式表之前执行，否则深色模式首帧会闪白 -->
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem("prelook-landing-theme");
+          if (theme !== "light" && theme !== "dark") {
+            theme =
+              window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
+          }
+          document.documentElement.setAttribute("data-theme", theme);
+          var meta = document.getElementById("metaThemeColor");
+          if (meta) meta.setAttribute("content", theme === "dark" ? "#111318" : "#f8f9fb");
+        } catch (e) {
+          /* 存储不可用（隐私模式）时按系统偏好走 */
+        }
+      })();
+    </script>
+    <!-- 语言初始化：首帧就把 <html lang> 落到正确语言，避免无障碍/SEO 读到默认中文。
+         用户手动选过（localStorage 有值）优先，否则按浏览器语言：中文浏览器 → zh-CN，其余 → en。
+         检测结果写入 window.__prelookDetectedLang，供 main.js 作为默认语言。 -->
+    <script>
+      (function () {
+        try {
+          var s = localStorage.getItem("prelook-landing-lang");
+          var lang = s === "zh-CN" || s === "en" ? s : null;
+          if (!lang) {
+            var nl = (navigator.language || "en").toLowerCase();
+            lang = nl.indexOf("zh") === 0 ? "zh-CN" : "en";
+          }
+          document.documentElement.lang = lang;
+          window.__prelookDetectedLang = lang;
+        } catch (e) {
+          document.documentElement.lang = "zh-CN";
+          window.__prelookDetectedLang = "zh-CN";
+        }
+      })();
+    </script>
+    <meta
+      id="metaDescription"
+      name="description"
+      content="Prelook：悬停链接即预览，链接预热秒开，禁嵌站点自动转阅读模式。划词搜索、多窗口对比，九项能力全部本地运行，免费且无需账号。"
+    />
+    <meta
+      name="keywords"
+      content="Prelook,链接预览,悬停预览,浏览器扩展,阅读模式,划词搜索,链接预热,Speculation Rules,Chrome扩展,Edge扩展,Firefox扩展"
+    />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="icon" href="./assets/favicon.ico" />
+    <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+    <link rel="canonical" href="https://prelook.example.com/" />
+    <link rel="preconnect" href="https://github.com" />
+    <!-- 移动端浏览器地址栏颜色跟主题走：首帧由下面的内联脚本按解析出的主题写入 -->
+    <meta name="theme-color" id="metaThemeColor" content="#f8f9fb" />
+    <link rel="stylesheet" href="./css/style.css" />
+    <meta property="og:title" content="Prelook — 极速预览，无需等待" />
+    <meta
+      property="og:description"
+      content="悬停链接即预览，禁嵌站点自动转阅读模式。全部本地运行，免费且无需账号。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://prelook.example.com/" />
+    <meta property="og:site_name" content="Prelook" />
+    <meta property="og:image" content="https://prelook.example.com/assets/logo.webp" />
+    <meta property="og:image:width" content="1024" />
+    <meta property="og:image:height" content="1024" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Prelook — 极速预览，无需等待" />
+    <meta
+      name="twitter:description"
+      content="悬停链接即预览，禁嵌站点自动转阅读模式。全部本地运行，免费且无需账号。"
+    />
+    <meta name="twitter:image" content="https://prelook.example.com/assets/logo.webp" />
+    <!-- 结构化数据：站点 / 软件应用 / FAQ 富结果 -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://prelook.example.com/#website",
+            "url": "https://prelook.example.com/",
+            "name": "Prelook",
+            "inLanguage": "zh-CN",
+            "description": "悬停链接即预览的浏览器扩展，全部本地运行，免费且无需账号。"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://prelook.example.com/#software",
+            "name": "Prelook",
+            "url": "https://prelook.example.com/",
+            "applicationCategory": "BrowserExtension",
+            "operatingSystem": "Chrome, Edge, Firefox",
+            "description": "悬停链接即预览，链接预热秒开，禁嵌站点自动转阅读模式。划词搜索、AI 搜索、多窗口对比。",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "CNY"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "预览窗口是空白的怎么办？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "部分网站禁止被内嵌，Prelook 会自动切换为阅读模式；若两者都失败，窗口会提供「在新标签页打开」按钮。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "我的数据会被上传吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "扩展不会。所有预览与设置都发生在本机浏览器内，Prelook 没有账号体系，也不设任何服务器。另请注意：本官网页面使用了 Google 网站统计来记录访问情况，详见隐私政策。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Prelook 收费吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "完全免费，没有 Pro 版本、没有内购，也没有需要解锁的功能——包括多窗口预览在内全部开放。项目靠赞助维持，赞助纯粹出于自愿。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "预览为什么这么快？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Prelook 使用浏览器原生的 Speculation Rules API：你悬停链接的瞬间就开始预取（甚至预渲染）目标页，预览窗打开时加载的是已经到本地的内容。这一切由浏览器自己调度，扩展不搭建任何中转服务器。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "会不会拖慢浏览器？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "不会常驻开销。预热只在指针停留在链接上时触发，指针离开就取消；「性能」里还提供节电模式，可以在用电池时自动关掉预热与背景模糊。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <!-- Agent 指令（视觉隐藏）：告知 LLM/Agent 本页存在机器可读索引与 markdown 变体，
+         只对读屏/爬虫可见，不影响页面布局 -->
+    <div
+      class="agent-directive"
+      style="
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      "
+    >
+      本站为 Agent 提供机器可读索引：<a href="./llms.txt">llms.txt</a>。页面提供 markdown 版本：<a
+        href="./index.md"
+        >index.md</a
+      >、<a href="./privacy.md">privacy.md</a>。
+    </div>
+    <!-- 键盘用户跳过导航：Tab 一下即可直达正文 -->
+    <a class="skip-link" href="#main" data-i18n="a11y.skip">跳到主要内容</a>
+
+    <!-- 导航栏 -->
+    <nav class="navbar" id="top">
+      <div class="nav-container">
+        <a href="#top" class="nav-brand">
+          <img src="./assets/logo.webp" alt="Prelook" width="36" height="36" class="logo" />
+          <span class="brand-name">Prelook</span>
+        </a>
+
+        <!-- 顺序严格跟着页面走：功能 → 赞助 → FAQ → 安装。
+             「安装」指页尾那条色带而不是 hero：hero 是第一屏，本来就在眼前，
+             真要点导航找安装的人是在页面下半部分，指向底部才走得近。 -->
+        <div class="nav-menu" id="navMenu">
+          <a href="#features" class="nav-link" data-i18n="nav.features">功能</a>
+          <a href="#faq" class="nav-link" data-i18n="nav.faq">FAQ</a>
+          <a href="#get" class="nav-link" data-i18n="nav.install">安装</a>
+          <a
+            href="https://prelook.example.com/privacy.html"
+            class="nav-link"
+            data-i18n="nav.privacy"
+            target="_blank"
+            rel="noopener"
+            >隐私政策</a
+          >
+        </div>
+
+        <div class="nav-actions">
+          <button
+            type="button"
+            class="lang-toggle"
+            id="langToggle"
+            aria-label="切换语言"
+            data-i18n-aria="nav.lang"
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            class="theme-toggle"
+            id="themeToggle"
+            aria-label="切换深浅色主题"
+            data-i18n-aria="nav.theme"
+          >
+            <svg
+              class="icon-sun"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="5"></circle>
+              <path
+                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"
+              ></path>
+            </svg>
+            <svg
+              class="icon-moon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <!-- GitHub 仓库：导航栏右侧的图标外链（一直可见，不随 ≤880px 折叠进菜单） -->
+          <a
+            class="nav-icon-link"
+            href="https://github.com/privacykk/Link-Preview-Plugin"
+            target="_blank"
+            rel="noopener"
+            aria-label="GitHub"
+            data-i18n-aria="nav.github"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.44 0 1.765-.015 3.195-.015 3.627 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              ></path>
+            </svg>
+          </a>
+          <!-- 窄屏专用的菜单开关：桌面端不渲染，≤880px 才显示 -->
+          <button
+            type="button"
+            class="nav-burger"
+            id="navBurger"
+            aria-expanded="false"
+            aria-controls="navMenu"
+            aria-label="菜单"
+            data-i18n-aria="nav.menu"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- 英雄区域。这里也有安装入口，但它就是首屏，不需要锚点：
+         全站唯一的"安装"锚点是页尾色带的 #get，导航与页脚都指那里。 -->
+    <section class="hero" id="main">
+      <div class="hero-bg">
+        <div class="grid-pattern"></div>
+      </div>
+
+      <div class="hero-container">
+        <div class="hero-content">
+          <h1 class="hero-title">
+            <span data-i18n="hero.title1">极速预览，</span
+            ><span class="gradient-text" data-i18n="hero.title2">无需等待</span>
+          </h1>
+
+          <p class="hero-description" data-i18n="hero.desc">
+            鼠标停在链接上的瞬间，目标页已经开始加载——先预览，再决定要不要打开。
+          </p>
+
+          <div class="install-grid">
+            <div class="install-group">
+              <p class="install-group-label" data-i18n="install.storeLabel">安装浏览器插件</p>
+              <div class="install-cards">
+                <a
+                  class="install-card"
+                  href="#"
+                  data-todo="TODO: 替换为你自己的 Chrome Web Store 上架链接"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <img
+                    class="install-card-icon"
+                    src="./assets/browser-chrome.svg"
+                    alt=""
+                    width="48"
+                    height="48"
+                  />
+                  <span>Chrome</span>
+                </a>
+                <a
+                  class="install-card"
+                  href="#"
+                  data-todo="TODO: 替换为你自己的 Edge Addons 上架链接"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <img
+                    class="install-card-icon"
+                    src="./assets/browser-edge.svg"
+                    alt=""
+                    width="48"
+                    height="48"
+                  />
+                  <span>Edge</span>
+                </a>
+                <a
+                  class="install-card"
+                  href="#"
+                  data-todo="TODO: 替换为你自己的 Firefox AMO 上架链接"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <img
+                    class="install-card-icon"
+                    src="./assets/browser-firefox.svg"
+                    alt=""
+                    width="48"
+                    height="48"
+                  />
+                  <span>Firefox</span>
+                </a>
+
+                <a class="install-card" href="./assets/prelook-1.9.0-chrome.zip" download>
+                  <svg
+                    class="install-card-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  <span data-i18n="install.manualCard">手动下载</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 功能特性 -->
+    <section id="features" class="features">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">Features</span>
+          <h2 class="section-title" data-i18n="features.title">沉浸式浏览，不必来回切换</h2>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+              </svg>
+            </div>
+            <h3 data-i18n="f.warm.t">链接预热</h3>
+            <p data-i18n="f.warm.d">悬停瞬间即开始预取目标页，预览与打开更快。</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="f.reader.t">阅读模式</h3>
+            <p data-i18n="f.reader.d">无法内嵌的网站自动切换为无干扰阅读视图。</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              </svg>
+            </div>
+            <h3 data-i18n="f.multi.t">多窗口预览</h3>
+            <p data-i18n="f.multi.d">最多同时打开 6 个预览窗，左右对比阅读。</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </div>
+            <h3 data-i18n="f.search.t">划词搜索</h3>
+            <p data-i18n="f.search.d">选中文字，一键 Google / Bing / DuckDuckGo。</p>
+          </div>
+
+          <div class="feature-card featured">
+            <div class="feature-badge" data-i18n="f.preview.tag">核心</div>
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </div>
+            <h3 data-i18n="f.preview.t">链接预览</h3>
+            <p data-i18n="f.preview.d">悬停链接即浮出内容预览，是否打开由你决定。</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 4h18l-7 8v7l-4 2v-9z"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="f.track.t">追踪参数清理</h3>
+            <p data-i18n="f.track.d">自动剥掉 utm、fbclid 等追踪参数，还原中转壳里的真实地址。</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <line x1="12" y1="8" x2="12" y2="12.5"></line>
+                <line x1="12" y1="15.5" x2="12.01" y2="15.5"></line>
+              </svg>
+            </div>
+            <h3 data-i18n="f.safety.t">链接风险提示</h3>
+            <p data-i18n="f.safety.d">仿冒域名、乱码域名、文字与目标不符时在标题栏给出提醒。</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 3l7.5 18 2.5-7 7-2.5z"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="f.trigger.t">四种触发方式</h3>
+            <p data-i18n="f.trigger.d">悬停、Alt+悬停、长按、拖动，按习惯任选。</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="4" y="10" width="16" height="10" rx="2"></rect>
+                <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="f.privacy.t">隐私本地化</h3>
+            <p data-i18n="f.privacy.d">无账号、无服务器，数据不出本机。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 常见问题 -->
+    <section id="faq" class="faq">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-tag">FAQ</span>
+          <h2 class="section-title" data-i18n="faq.title">常见问题</h2>
+        </div>
+
+        <div class="faq-list">
+          <details open>
+            <summary data-i18n="faq.q1">预览窗口是空白的怎么办？</summary>
+            <p data-i18n="faq.a1">
+              部分网站禁止被内嵌，Prelook
+              会自动切换为阅读模式；若两者都失败，窗口会提供「在新标签页打开」按钮。
+            </p>
+          </details>
+
+          <details>
+            <summary data-i18n="faq.q2">我的数据会被上传吗？</summary>
+            <p data-i18n="faq.a2">
+              扩展不会。所有预览与设置都发生在本机浏览器内，Prelook
+              没有账号体系，也不设任何服务器。另请注意：本官网页面使用了 Google
+              网站统计来记录访问情况，详见隐私政策。
+            </p>
+          </details>
+
+          <details>
+            <summary data-i18n="faq.q3">Prelook 收费吗？</summary>
+            <p data-i18n="faq.a3">
+              完全免费，没有 Pro
+              版本、没有内购，也没有需要解锁的功能——包括多窗口预览在内全部开放。项目靠赞助维持，赞助纯粹出于自愿。
+            </p>
+          </details>
+
+          <details>
+            <summary data-i18n="faq.q4">预览为什么这么快？</summary>
+            <p data-i18n="faq.a4">
+              Prelook 使用浏览器原生的 Speculation Rules
+              API：你悬停链接的瞬间就开始预取（甚至预渲染）目标页，预览窗打开时加载的是已经到本地的内容。这一切由浏览器自己调度，扩展不搭建任何中转服务器。
+            </p>
+          </details>
+
+          <details>
+            <summary data-i18n="faq.q5">会不会拖慢浏览器？</summary>
+            <p data-i18n="faq.a5">
+              不会常驻开销。预热只在指针停留在链接上时触发，指针离开就取消；「性能」里还提供节电模式，可以在用电池时自动关掉预热与背景模糊。
+            </p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 收尾 CTA：满幅色带 + 右侧插画，构图参照 maxfoc.us。
+         安装按钮与 hero 里是同一组、同样四颗等权 —— 页尾这一份是给"读到底了
+         才想装"的人，所以这里才算真正意义上的下载区。 -->
+    <section id="get" class="cta-band">
+      <div class="container cta-inner">
+        <div class="cta-copy">
+          <h2 class="cta-title" data-i18n="cta.title">现在就用起来</h2>
+          <p class="cta-sub" data-i18n="cta.sub">装完即用，不用注册，也不用登录。</p>
+
+          <div class="cta-actions">
+            <a
+              class="btn install-btn"
+              href="#"
+              data-todo="TODO: 替换为你自己的 Chrome Web Store 上架链接"
+              target="_blank"
+              rel="noopener"
+            >
+              <img
+                class="browser-logo"
+                src="./assets/browser-chrome.svg"
+                alt=""
+                width="24"
+                height="24"
+              />
+              <span data-i18n="install.chrome">Chrome 安装</span>
+            </a>
+            <a
+              class="btn install-btn"
+              href="#"
+              data-todo="TODO: 替换为你自己的 Edge Addons 上架链接"
+              target="_blank"
+              rel="noopener"
+            >
+              <img
+                class="browser-logo"
+                src="./assets/browser-edge.svg"
+                alt=""
+                width="24"
+                height="24"
+              />
+              <span data-i18n="install.edge">Edge 安装</span>
+            </a>
+            <a
+              class="btn install-btn"
+              href="#"
+              data-todo="TODO: 替换为你自己的 Firefox AMO 上架链接"
+              target="_blank"
+              rel="noopener"
+            >
+              <img
+                class="browser-logo"
+                src="./assets/browser-firefox.svg"
+                alt=""
+                width="24"
+                height="24"
+              />
+              <span data-i18n="install.firefox">Firefox 安装</span>
+            </a>
+            <a class="btn install-btn" href="./assets/prelook-1.9.0-chrome.zip" download>
+              <svg
+                class="browser-logo"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span data-i18n="install.manualCard">手动下载</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- 纯装饰：一页 + 一扇压在它上面的预览窗，就是产品自己的剪影 -->
+        <div class="cta-art" aria-hidden="true">
+          <div class="art-win art-back">
+            <div class="art-bar"><i></i><i></i><i></i><span class="art-pill"></span></div>
+            <div class="art-body">
+              <span class="art-line"></span>
+              <span class="art-line w70"></span>
+              <span class="art-line"></span>
+              <span class="art-line w85"></span>
+              <span class="art-line"></span>
+              <span class="art-line w60"></span>
+            </div>
+          </div>
+
+          <div class="art-win art-front">
+            <div class="art-bar art-bar-preview">
+              <span class="art-favicon"></span>
+              <span class="art-pill"></span>
+              <span class="art-btns"><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="art-body">
+              <span class="art-line"></span>
+              <span class="art-line w70"></span>
+              <span class="art-line"></span>
+              <span class="art-line w85"></span>
+              <span class="art-line"></span>
+              <span class="art-line w60"></span>
+              <span class="art-line w80"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页脚 -->
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-content">
+          <div class="footer-brand">
+            <div class="footer-brand-head">
+              <img
+                src="./assets/logo.webp"
+                alt=""
+                width="48"
+                height="48"
+                loading="lazy"
+                decoding="async"
+                class="footer-logo"
+              />
+              <span class="footer-name">Prelook</span>
+            </div>
+            <p data-i18n="footer.about">Prelook 极速预览，不必点开。</p>
+          </div>
+
+          <div class="footer-links">
+            <div class="footer-column">
+              <h4 data-i18n="footer.links">快速链接</h4>
+              <a href="#features" data-i18n="nav.features">功能</a>
+              <a href="#faq" data-i18n="nav.faq">FAQ</a>
+              <a href="#get" data-i18n="nav.install">安装</a>
+            </div>
+
+            <div class="footer-column">
+              <h4 data-i18n="footer.contact">联系</h4>
+              <a href="https://github.com/privacykk/Link-Preview-Plugin" target="_blank" rel="noopener">
+                GitHub
+              </a>
+              <a href="https://qm.qq.com/q/QTAJqHaUoK" target="_blank" rel="noopener"> QQ 群</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <p>© 2026 冷石Boy, © 2026 kevincc · <span data-i18n="footer.rights">保留所有权利</span></p>
+        </div>
+      </div>
+    </footer>
+
+    <button class="to-top" data-i18n="footer.top" aria-label="回到顶部">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M18 15l-6-6-6 6"></path>
+      </svg>
+    </button>
+
+    <script src="./js/main.js"></script>
+  </body>
+</html>

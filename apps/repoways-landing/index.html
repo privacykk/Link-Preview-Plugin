@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta id="metaThemeColor" name="theme-color" content="#ffffff" />
+    <title>RepoWays — GitHub 仓库的 12 种打开方式</title>
+    <meta
+      id="metaDescription"
+      name="description"
+      content="RepoWays 在 GitHub 仓库页的 Code 按钮旁加一枚 Ways 按钮，一键调用能读懂它、图解它、运行它的 12 个工具。免费、开源、零权限。"
+    />
+    <!-- 语言初始化：首帧就把 <html lang> 落到正确语言（用户手动选过优先，否则按浏览器语言）。
+         检测结果写入 window.__repowaysDetectedLang，供 main.js 作为默认语言。 -->
+    <script>
+      (function () {
+        try {
+          var s = localStorage.getItem("repoways-landing-lang");
+          var lang = s === "zh-CN" || s === "en" ? s : null;
+          if (!lang) {
+            var nl = (navigator.language || "en").toLowerCase();
+            lang = nl.indexOf("zh") === 0 ? "zh-CN" : "en";
+          }
+          document.documentElement.lang = lang;
+          window.__repowaysDetectedLang = lang;
+        } catch (e) {
+          document.documentElement.lang = "zh-CN";
+          window.__repowaysDetectedLang = "zh-CN";
+        }
+      })();
+    </script>
+    <!-- 主题初始化：首帧就把 data-theme 落到正确档位（用户手动选过优先，否则跟随系统），
+         并同步浏览器地址栏底色，避免深色系统在加载瞬间闪一片白。 -->
+    <script>
+      (function () {
+        var t = "light";
+        try {
+          var s = localStorage.getItem("repoways-landing-theme");
+          if (s === "light" || s === "dark") t = s;
+          else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+            t = "dark";
+        } catch (e) {
+          /* 隐私模式读不到 localStorage：按浅色落地 */
+        }
+        document.documentElement.setAttribute("data-theme", t);
+        var meta = document.getElementById("metaThemeColor");
+        if (meta) meta.setAttribute("content", t === "dark" ? "#0d1117" : "#ffffff");
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="stylesheet" href="./css/style.css" />
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-SDELQ8K6ZQ"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag("js", new Date());
+
+      gtag("config", "G-SDELQ8K6ZQ");
+    </script>
+  </head>
+  <body id="top">
+    <!-- Agent 指令（视觉隐藏）：告知 LLM/Agent 本页存在机器可读索引与 markdown 变体，
+         只对读屏/爬虫可见，不影响页面布局 -->
+    <div
+      class="agent-directive"
+      style="
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      "
+    >
+      本站为 Agent 提供机器可读索引：<a href="./llms.txt">llms.txt</a>。页面提供 markdown 版本：<a
+        href="./index.md"
+        >index.md</a
+      >、<a href="./privacy.md">privacy.md</a>。
+    </div>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top">
+          <img src="./assets/logo.webp" alt="" width="28" height="28" />
+          <span class="brand-name">RepoWays</span>
+        </a>
+        <nav class="site-nav">
+          <span class="nav-actions">
+            <button id="langToggle" type="button" data-i18n-aria="nav.lang" aria-label="切换语言">
+              EN
+            </button>
+            <button
+              id="themeToggle"
+              class="theme-toggle"
+              type="button"
+              data-i18n-aria="nav.theme"
+              aria-label="切换深浅色"
+            >
+              <svg
+                class="icon-sun"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+                />
+              </svg>
+              <svg
+                class="icon-moon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+              </svg>
+            </button>
+            <a
+              class="gh-link"
+              href="https://github.com/privacykk/Link-Preview-Plugin"
+              target="_blank"
+              rel="noopener"
+              data-i18n-aria="nav.github"
+              aria-label="GitHub 仓库"
+            >
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+                />
+              </svg>
+            </a>
+          </span>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <p class="hero-badge" data-i18n="hero.badge">免费 · 开源 · 零权限</p>
+            <h1 data-i18n="hero.title">GitHub 仓库的 12 种打开方式</h1>
+            <p class="hero-sub" data-i18n="hero.sub">
+              在任意 GitHub 仓库页一键调用能读懂它、图解它、运行它的工具。
+            </p>
+            <div class="hero-actions">
+              <div class="install-split">
+                <a
+                  id="heroInstall"
+                  class="btn-primary install-main"
+                  href="#"
+                  data-todo="TODO: 替换为你自己的 Chrome Web Store 上架链接"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  <img
+                    id="heroInstallIcon"
+                    class="btn-icon"
+                    src="./assets/browser-chrome.svg"
+                    alt=""
+                    width="18"
+                    height="18"
+                  />
+                  <span data-i18n="hero.cta">立即安装</span>
+                </a>
+                <button
+                  type="button"
+                  id="installCaret"
+                  class="btn-primary install-caret"
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                  aria-label="选择其他商店"
+                  data-i18n-aria="hero.installMore"
+                >
+                  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                    <path
+                      d="M4 6l4 4 4-4"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+                <div
+                  id="installMenu"
+                  class="install-menu"
+                  role="menu"
+                  aria-label="其他商店"
+                  data-i18n-aria="hero.installOther"
+                  hidden
+                >
+                  <p class="install-menu-label" data-i18n="hero.installOther">其他商店</p>
+                  <a
+                    role="menuitem"
+                    class="install-menu-item"
+                    data-store="chrome"
+                    href="#"
+                    data-todo="TODO: 替换为你自己的 Chrome Web Store 上架链接"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img src="./assets/browser-chrome.svg" alt="" width="18" height="18" />
+                    <span data-i18n="store.chrome">Chrome 应用商店</span>
+                  </a>
+                  <a
+                    role="menuitem"
+                    class="install-menu-item"
+                    data-store="edge"
+                    href="#"
+                    data-todo="TODO: 替换为你自己的 Edge Addons 上架链接"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img src="./assets/browser-edge.svg" alt="" width="18" height="18" />
+                    <span data-i18n="store.edge">Edge 扩展</span>
+                  </a>
+                  <a
+                    role="menuitem"
+                    class="install-menu-item"
+                    data-store="firefox"
+                    href="#"
+                    data-todo="TODO: 替换为你自己的 Firefox AMO 上架链接"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img src="./assets/browser-firefox.svg" alt="" width="18" height="18" />
+                    <span data-i18n="store.firefox">Firefox 扩展</span>
+                  </a>
+                </div>
+              </div>
+              <a
+                class="btn-secondary"
+                href="https://github.com/privacykk/Link-Preview-Plugin/issues"
+                target="_blank"
+                rel="noopener"
+              >
+                <span data-i18n="footer.feedback">反馈与功能许愿</span>
+              </a>
+            </div>
+            <p class="hero-offline">
+              <a href="./assets/repoways-1.0.5-chrome.zip" download data-i18n="hero.offline"
+                >下载离线包</a
+              >
+            </p>
+          </div>
+
+          <div class="hero-visual" aria-hidden="true">
+            <div class="mock-window">
+              <div class="mock-bar">
+                <span class="dot dot-a"></span><span class="dot dot-b"></span
+                ><span class="dot dot-c"></span>
+                <span class="mock-url">github.com/owner/repo</span>
+              </div>
+              <div class="mock-body">
+                <div class="mock-repo">
+                  <span class="mock-repo-name">owner / repo</span>
+                  <span class="mock-star">★ 1.2k</span>
+                </div>
+                <div class="mock-actions">
+                  <span class="mock-btn">main <i class="caret"></i></span>
+                  <span class="mock-btn mock-btn-ways">
+                    <svg viewBox="168 162 700 700" width="16" height="16" fill="none">
+                      <g
+                        stroke="currentColor"
+                        stroke-width="64"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path stroke="#59636e" d="M319.8 480.7L644.2 299.3" />
+                        <path stroke="#59636e" d="M328 512L708 512" />
+                        <path stroke="#59636e" d="M319.8 543.3L644.2 724.7" />
+                        <circle cx="264" cy="512" r="64" />
+                        <circle cx="700" cy="268" r="64" />
+                        <circle cx="772" cy="512" r="64" />
+                        <circle cx="700" cy="756" r="64" />
+                      </g>
+                    </svg>
+                    Ways <i class="caret"></i>
+                    <span class="mock-menu">
+                      <span class="mrow">
+                        <b>GitDiagram</b><em data-i18n="way.gitdiagram">生成架构图</em>
+                      </span>
+                      <span class="mrow"
+                        ><b>Dependency</b><em data-i18n="way.depgraph">看依赖图</em></span
+                      >
+                      <span class="mdiv"></span>
+                      <span class="mrow"
+                        ><b>DeepWiki</b><em data-i18n="way.deepwiki">看 AI 讲解</em></span
+                      >
+                      <span class="mrow"
+                        ><b>Zread</b><em data-i18n="way.zread">看 Zread 导读</em></span
+                      >
+                      <span class="mdiv"></span>
+                      <span class="mrow"
+                        ><b>GitHub1s</b><em data-i18n="way.github1s">读代码</em></span
+                      >
+                    </span>
+                  </span>
+                  <span class="mock-btn mock-btn-code">&lt;/&gt; Code</span>
+                </div>
+                <div class="mock-lines"><span></span><span></span><span></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section section-alt">
+        <div class="container">
+          <h2 class="section-title" data-i18n="features.title">十二条入口，按你要做的事分四组</h2>
+          <p class="section-sub" data-i18n="features.sub">
+            菜单里的每一条都是普通链接——点了才跳转，不碰任何抓取。
+          </p>
+          <div class="groups">
+            <div class="group-card">
+              <h3>
+                <span class="group-dot" style="--gd: #0969da"></span
+                ><span data-i18n="group.structure">看懂结构</span>
+              </h3>
+              <ul>
+                <li><b>GitDiagram</b><em data-i18n="way.gitdiagram">生成架构图</em></li>
+                <li><b>Dependency Graph</b><em data-i18n="way.depgraph">看依赖图</em></li>
+              </ul>
+            </div>
+            <div class="group-card">
+              <h3>
+                <span class="group-dot" style="--gd: #8250df"></span
+                ><span data-i18n="group.ai">交给 AI</span>
+              </h3>
+              <ul>
+                <li><b>DeepWiki</b><em data-i18n="way.deepwiki">看 AI 讲解</em></li>
+                <li><b>Zread</b><em data-i18n="way.zread">看 Zread 导读</em></li>
+                <li><b>GitReverse</b><em data-i18n="way.gitreverse">导出 AI 提示词</em></li>
+                <li><b>GitMCP</b><em data-i18n="way.gitmcp">文档转 MCP</em></li>
+                <li><b>Gitingest</b><em data-i18n="way.gitingest">打包给 AI</em></li>
+              </ul>
+            </div>
+            <div class="group-card">
+              <h3>
+                <span class="group-dot" style="--gd: #1a7f37"></span
+                ><span data-i18n="group.code">读、改、跑</span>
+              </h3>
+              <ul>
+                <li><b>GitHub1s</b><em data-i18n="way.github1s">读代码</em></li>
+                <li><b>GitHub.dev</b><em data-i18n="way.githubdev">改代码</em></li>
+                <li><b>Codespaces</b><em data-i18n="way.codespaces">云端开发</em></li>
+                <li><b>StackBlitz</b><em data-i18n="way.stackblitz">跑项目</em></li>
+              </ul>
+            </div>
+            <div class="group-card">
+              <h3>
+                <span class="group-dot" style="--gd: #f59f3c"></span
+                ><span data-i18n="group.analytics">看活跃度</span>
+              </h3>
+              <ul>
+                <li><b>OSSInsight</b><em data-i18n="way.ossinsight">看活跃度</em></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 安装色带（参考 prelook.example.com 的 #get）。整段是饱和色块，不参与深浅交替。
+           三颗商店按钮已挂真实商店地址（2026-10-16 提交审核，审核通过后页面才可访问）。
+           刻意只留三个商店入口、不放离线包——离线包那颗已在 hero 的「下载」按钮里。 -->
+      <section id="get" class="cta-band">
+        <div class="container cta-inner">
+          <div class="cta-copy">
+            <h2 class="cta-title" data-i18n="cta.title">现在就用起来</h2>
+            <p class="cta-sub" data-i18n="cta.sub">装完即用，不用注册，也不用登录。</p>
+
+            <div class="cta-actions">
+              <a
+                class="store-btn"
+                href="#"
+                data-todo="TODO: 替换为你自己的 Chrome Web Store 上架链接"
+                data-store="chrome"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  class="browser-logo"
+                  src="./assets/browser-chrome.svg"
+                  alt=""
+                  width="24"
+                  height="24"
+                />
+                <span data-i18n="store.chrome">Chrome 应用商店</span>
+              </a>
+              <a
+                class="store-btn"
+                href="#"
+                data-todo="TODO: 替换为你自己的 Edge Addons 上架链接"
+                data-store="edge"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  class="browser-logo"
+                  src="./assets/browser-edge.svg"
+                  alt=""
+                  width="24"
+                  height="24"
+                />
+                <span data-i18n="store.edge">Edge 扩展</span>
+              </a>
+              <a
+                class="store-btn"
+                href="#"
+                data-todo="TODO: 替换为你自己的 Firefox AMO 上架链接"
+                data-store="firefox"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  class="browser-logo"
+                  src="./assets/browser-firefox.svg"
+                  alt=""
+                  width="24"
+                  height="24"
+                />
+                <span data-i18n="store.firefox">Firefox 扩展</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- 纯装饰：一个仓库节点向右散成多条路，正是 RepoWays「一个仓库、多种打开方式」的剪影，
+               与 logo（一个起点 + 三条分叉 + 空心环）同一套制图语法。 -->
+          <div class="cta-art" aria-hidden="true">
+            <svg class="cta-art-svg" viewBox="0 0 460 300" focusable="false">
+              <g
+                fill="none"
+                stroke="#ffffff"
+                stroke-opacity="0.5"
+                stroke-width="5"
+                stroke-linecap="round"
+              >
+                <path d="M70 150 C 190 150 250 60 360 60" />
+                <path d="M70 150 C 200 150 260 120 400 120" />
+                <path d="M70 150 C 200 152 260 182 400 182" />
+                <path d="M70 150 C 190 150 250 240 360 240" />
+              </g>
+              <g fill="#0a3f78" stroke="#ffffff" stroke-width="6">
+                <circle cx="360" cy="60" r="16" />
+                <circle cx="400" cy="120" r="16" />
+                <circle cx="400" cy="182" r="16" />
+                <circle cx="360" cy="240" r="16" />
+              </g>
+              <circle cx="70" cy="150" r="30" fill="#ffffff" />
+              <circle cx="70" cy="150" r="12" fill="#0a3f78" />
+            </svg>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-content">
+          <div class="footer-brand">
+            <div class="footer-brand-head">
+              <img src="./assets/logo.webp" alt="" width="40" height="40" />
+              <span class="brand-name">RepoWays</span>
+            </div>
+            <p data-i18n="footer.about">在 GitHub 仓库页，一键换种方式打开它。</p>
+          </div>
+          <div class="footer-links">
+            <div class="footer-column">
+              <h4 data-i18n="footer.links">快速链接</h4>
+              <a href="#features" data-i18n="nav.features">功能</a>
+            </div>
+            <div class="footer-column">
+              <h4 data-i18n="footer.contact">联系</h4>
+              <a href="https://github.com/privacykk/Link-Preview-Plugin" target="_blank" rel="noopener">
+                GitHub
+              </a>
+            </div>
+            <div class="footer-column">
+              <h4 data-i18n="footer.support">支持</h4>
+              <a
+                href="https://github.com/privacykk/Link-Preview-Plugin/issues"
+                target="_blank"
+                rel="noopener"
+                data-i18n="footer.feedback"
+                >意见反馈</a
+              >
+              <a
+                href="https://github.com/privacykk/Link-Preview-Plugin/issues/new"
+                target="_blank"
+                rel="noopener"
+                data-i18n="footer.issues"
+                >报告问题</a
+              >
+              <a href="./privacy.html" data-i18n="footer.privacy">隐私政策</a>
+            </div>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <p>© 2026 冷石Boy, © 2026 kevincc · <span data-i18n="footer.rights">保留所有权利</span></p>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./js/main.js" defer></script>
+  </body>
+</html>

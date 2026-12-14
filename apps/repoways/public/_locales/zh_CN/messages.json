@@ -1,0 +1,44 @@
+{
+  "extDescription": {
+    "message": "在任意 GitHub 仓库页一键调用能读懂它、图解它、运行它的工具。"
+  },
+  "button_label": {
+    "message": "Ways"
+  },
+  "ways_diagram": {
+    "message": "生成架构图"
+  },
+  "ways_depgraph": {
+    "message": "看依赖图"
+  },
+  "ways_explainer": {
+    "message": "看 AI 讲解"
+  },
+  "ways_zread": {
+    "message": "看 Zread 导读"
+  },
+  "ways_prompts": {
+    "message": "导出 AI 提示词"
+  },
+  "ways_mcp": {
+    "message": "文档转 MCP"
+  },
+  "ways_package": {
+    "message": "打包给 AI"
+  },
+  "ways_read": {
+    "message": "读代码"
+  },
+  "ways_edit": {
+    "message": "改代码"
+  },
+  "ways_codespaces": {
+    "message": "云端开发"
+  },
+  "ways_run": {
+    "message": "跑项目"
+  },
+  "ways_ossinsight": {
+    "message": "看活跃度"
+  }
+}

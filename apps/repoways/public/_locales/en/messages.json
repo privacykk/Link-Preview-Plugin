@@ -1,0 +1,44 @@
+{
+  "extDescription": {
+    "message": "One click on any GitHub repository to open it with the tools that read, diagram and run it."
+  },
+  "button_label": {
+    "message": "Ways"
+  },
+  "ways_diagram": {
+    "message": "Architecture diagram"
+  },
+  "ways_depgraph": {
+    "message": "List dependencies"
+  },
+  "ways_explainer": {
+    "message": "AI explainer"
+  },
+  "ways_zread": {
+    "message": "Zread walkthrough"
+  },
+  "ways_prompts": {
+    "message": "AI prompts"
+  },
+  "ways_mcp": {
+    "message": "Docs as MCP"
+  },
+  "ways_package": {
+    "message": "Package for AI"
+  },
+  "ways_read": {
+    "message": "Read code"
+  },
+  "ways_edit": {
+    "message": "Edit code"
+  },
+  "ways_codespaces": {
+    "message": "Dev environment"
+  },
+  "ways_run": {
+    "message": "Run project"
+  },
+  "ways_ossinsight": {
+    "message": "Repo activity"
+  }
+}

@@ -1,0 +1,850 @@
+/* Rules for the settings panel itself, kept as plain global CSS rather than in
+   App.vue's scoped block (that component has none). SponsorSection.vue carries
+   its own scoped styles. */
+
+:root {
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  font-size: 13px;
+  color: #1f2328;
+  background: #f6f8fa;
+}
+
+/* A flex column as tall as the panel: `main` absorbs whatever height the
+   topbar actually renders at (fonts differ per machine), and the sponsor
+   block's own `margin-top: auto` sinks it to the bottom edge. */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.flex-1 {
+  flex: 1;
+}
+
+/* The tab strip stays put while the panel scrolls: it is the only way to reach
+   the other sections, so it must always be on screen. */
+.topbar {
+  padding-top: 15px;
+  background: #fff;
+  border-bottom: 1px solid #e8ebef;
+}
+
+/* The panel can be dragged narrow, so the tabs scroll sideways instead of
+   wrapping into a second row. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid #eceff2;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* Classic text tabs, stretched edge to edge: each chip takes an equal quarter
+   of the bar and reserves a 2px bottom slot so activating never shifts
+   layout; the active one fills it with the accent. The underline must stay
+   inside the chip's border box — the bar clips overflow (overflow-x: auto
+   also clips vertically), so no negative-margin overlap trick here. */
+.tabs .chip {
+  flex: 1 1 0;
+  min-width: 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  border-radius: 0;
+  padding: 6px 2px;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+  color: #57606a;
+}
+
+.tabs .chip:hover {
+  color: var(--tp-accent);
+}
+
+.tabs .chip.on {
+  /* Must re-clear the pill background: the generic `.chip.on` fill sits later
+     in this file at equal specificity. */
+  background: transparent;
+  border-bottom: 2px solid var(--tp-accent);
+  color: var(--tp-accent);
+}
+
+.tabs-content {
+  margin-bottom: 12px;
+}
+
+main {
+  /* Fill the rest of the column: no hardcoded header height — the topbar's
+     rendered height varies with platform fonts and a fixed calc() drifts. */
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 12px;
+  padding-bottom: 0;
+  overflow-y: auto;
+}
+
+section {
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid #eceff2;
+}
+
+h2 {
+  font-size: 12.5px;
+  color: var(--tp-accent);
+  margin-bottom: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 7px 0;
+}
+
+/* Size rows: a fixed label column so the unit group and both sliders share
+   the same left edge instead of following each label's own width. */
+.row.sz>span {
+  min-width: 88px;
+}
+
+.row span {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.row b {
+  color: #57606a;
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.switch-row {
+  cursor: pointer;
+}
+
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 6px 0;
+}
+
+/* The RadioGroup carries its own margin; don't double it inside this wrapper. */
+.seg .tp-seg {
+  margin: 0;
+}
+
+/* Position picker: 3×3 visual grid + sidebar full-width row. */
+.pos-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 2px;
+}
+
+.pos-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.pos-cell {
+  padding: 8px 4px;
+  border-radius: 8px;
+  border: 1px solid #d8dee4;
+  background: #fff;
+  font-size: 12px;
+  color: #424a53;
+  cursor: pointer;
+  text-align: center;
+  transition:
+    border-color 0.15s ease-out,
+    box-shadow 0.15s ease-out,
+    background 0.15s ease-out,
+    scale 0.15s ease-out;
+}
+
+.pos-cell:active {
+  scale: 0.96;
+}
+
+.pos-cell:hover {
+  border-color: var(--tp-accent);
+}
+
+.pos-cell.on {
+  border-color: var(--tp-accent);
+  background: color-mix(in srgb, var(--tp-accent) 10%, #fff);
+  color: var(--tp-accent);
+  font-weight: 600;
+}
+
+.pos-sidebar {
+  grid-column: 1 / -1;
+}
+
+.grid3 label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.grid3 input {
+  accent-color: var(--tp-accent);
+}
+
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 10px;
+  margin: 6px 0;
+}
+
+/* Window theme cards: a miniature window per preset. */
+.win-themes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 8px 0 2px;
+}
+
+.win-themes label {
+  position: relative;
+  display: block;
+  padding: 7px;
+  border-radius: 11px;
+  cursor: pointer;
+  border: 1px solid #d8dee4;
+  background: #fff;
+  transition:
+    border-color 0.15s ease-out,
+    box-shadow 0.15s ease-out,
+    scale 0.15s ease-out;
+}
+
+.win-themes label:active {
+  scale: 0.96;
+}
+
+.win-themes label:hover {
+  border-color: var(--card-accent);
+}
+
+.win-themes label.on {
+  border-color: var(--card-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--card-accent) 30%, transparent);
+}
+
+.win-themes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mini {
+  display: block;
+  border-radius: 4px;
+  overflow: hidden;
+  padding: 3px;
+  background: color-mix(in srgb, var(--card-accent) 7%, #fff);
+  border: 1px solid color-mix(in srgb, var(--card-accent) 18%, transparent);
+}
+
+.win-themes label.dark .mini {
+  background: #1e2432;
+  border-color: color-mix(in srgb, var(--card-accent) 45%, transparent);
+}
+
+.mini i {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--card-accent);
+}
+
+.mini-head {
+  margin-bottom: 3px;
+}
+
+.mini-head {
+  opacity: 1;
+}
+
+.mini-line {
+  opacity: 0.55;
+}
+
+.mini-line.short {
+  width: 62%;
+  margin-top: 3px;
+}
+
+.mini-pen {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  width: 14px;
+  height: 14px;
+  color: color-mix(in srgb, var(--tp-accent) 70%, #fff);
+}
+
+/* "auto" is a theme choice without a colour of its own — it paints itself from
+   the page — so it is a full-width button under the swatch grid rather than a
+   13th card that would leave a stub row. It is still a radio inside the same
+   `windowTheme` group, so single-choice semantics and arrow keys keep working;
+   only the appearance is a button. Selected state matches the cards above (an
+   accent ring), so the whole section reads as one control. */
+.auto-theme {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: #57606a;
+  border: 1px solid #d8dee4;
+  background: #fff;
+  transition:
+    border-color 0.15s ease-out,
+    box-shadow 0.15s ease-out,
+    color 0.15s ease-out,
+    scale 0.15s ease-out;
+}
+
+.auto-theme:active {
+  scale: 0.98;
+}
+
+.auto-theme:hover {
+  border-color: var(--tp-accent);
+}
+
+/* After `:hover` on purpose: same specificity, so the selected state has to win
+   over the hover border rather than tie with it. */
+.auto-theme.on {
+  border-color: var(--tp-accent);
+  color: var(--tp-accent);
+}
+
+.auto-theme input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.auto-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* Tucked right under its button, so it reads as that button's explanation
+   rather than as another paragraph about the whole section. */
+.auto-hint {
+  margin: 4px 0 0;
+}
+
+.row-label {
+  margin: 8px 0 4px;
+  color: #57606a;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  border: 1px solid #d8dee4;
+  background: #fff;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #57606a;
+  transition:
+    background 0.15s ease-out,
+    border-color 0.15s ease-out,
+    color 0.15s ease-out,
+    scale 0.15s ease-out;
+}
+
+.chip:active {
+  scale: 0.96;
+}
+
+.chip.on {
+  background: var(--tp-accent);
+  border-color: var(--tp-accent);
+  color: #fff;
+}
+
+.hint {
+  font-size: 12px;
+  color: #57606a;
+  margin: 4px 0;
+}
+
+.hint.muted {
+  color: #8c959f;
+}
+
+.sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.site {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #eef1f5;
+  border-radius: 999px;
+  padding: 2px 4px 2px 10px;
+  font-size: 12px;
+}
+
+.site button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: #8c959f;
+}
+
+.row-inline {
+  display: flex;
+  gap: 6px;
+}
+
+.row-inline input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 4px;
+  border: 1px solid #d8dee4;
+  background: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: #26292e;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.row-inline input::placeholder {
+  color: #9aa3ad;
+}
+
+.row-inline input:focus {
+  outline: none;
+  border-color: var(--tp-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tp-accent) 15%, transparent);
+}
+
+.row-inline button {
+  border: 1px solid #d8dee4;
+  background: #fff;
+  border-radius: 8px;
+  padding: 5px 9px;
+  cursor: pointer;
+  font-size: 12px;
+  transition:
+    background 0.15s ease-out,
+    border-color 0.15s ease-out,
+    scale 0.15s ease-out;
+}
+
+.row-inline button:active {
+  scale: 0.96;
+}
+
+/* Preview history: rows of title + url + relative time, newest first. The row
+   itself is the click target (opens a real tab), so it gets hover/focus feedback
+   like the other interactive cells in the panel. */
+.history-head {
+  margin-bottom: 2px;
+}
+
+.history-head .row-label {
+  margin: 0;
+}
+
+.history-clear {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--tp-accent);
+  padding: 2px 4px;
+  border-radius: 6px;
+  transition: background 0.15s ease-out;
+}
+
+.history-clear:hover {
+  background: color-mix(in srgb, var(--tp-accent) 10%, transparent);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease-out;
+}
+
+.history-row+.history-row {
+  border-top: 1px solid #eceff2;
+}
+
+.history-row:hover,
+.history-row:focus-visible {
+  background: #f0f3f7;
+}
+
+.history-row:focus-visible {
+  outline: 2px solid var(--tp-accent);
+  outline-offset: -2px;
+}
+
+.history-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.history-icon-empty {
+  background: #e8ebef;
+}
+
+.history-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.history-title {
+  font-size: 12.5px;
+  color: #1f2328;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.history-url {
+  font-size: 11px;
+  color: #8c959f;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.history-time {
+  flex: none;
+  font-size: 11px;
+  color: #8c959f;
+}
+
+.history-remove {
+  flex: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: #8c959f;
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  transition: color 0.15s ease-out, background 0.15s ease-out;
+}
+
+.history-remove:hover {
+  color: #cf222e;
+  background: #fbe4e6;
+}
+
+/* Appearance picker: big cards, the selected one filled with the accent. */
+.theme-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0 2px;
+}
+
+.theme-cards label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  border: 1px solid #d8dee4;
+  background: #fff;
+  color: #57606a;
+  font-size: 12px;
+  transition:
+    background 0.15s ease-out,
+    border-color 0.15s ease-out,
+    color 0.15s ease-out,
+    scale 0.15s ease-out;
+}
+
+.theme-cards label:active {
+  scale: 0.96;
+}
+
+.theme-cards label:hover {
+  border-color: var(--tp-accent);
+  color: var(--tp-accent);
+}
+
+.theme-cards label.on {
+  background: var(--tp-accent);
+  border-color: var(--tp-accent);
+  color: #fff;
+}
+
+.theme-cards svg {
+  width: 20px;
+  height: 20px;
+}
+
+.theme-cards input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Reset button, at the end of the settings tab. Boxed, unlike the tab strip's
+   chips: alone under the language picker a bare text button reads as a heading,
+   and a destructive action deserves a target to aim at. */
+.btn-reset {
+  width: 100%;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #cf222e;
+  border: 1px solid #f0c2c6;
+  background: #fdf2f3;
+  transition:
+    background 0.15s ease-out,
+    border-color 0.15s ease-out,
+    scale 0.15s ease-out;
+}
+
+.btn-reset:hover {
+  background: #fbe4e6;
+  border-color: #e79aa1;
+}
+
+.btn-reset:active {
+  scale: 0.98;
+}
+
+/* ---------- dark appearance ---------- */
+/* The theme is resolved onto <html data-theme>. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  background: #15171a;
+  color: #e6e8eb;
+}
+
+html[data-theme="dark"] .topbar {
+  background: #1b1e22;
+  border-bottom-color: #2a2f36;
+}
+
+html[data-theme="dark"] section {
+  background: #1b1e22;
+  border-color: #2a2f36;
+}
+
+html[data-theme="dark"] .theme-cards label,
+html[data-theme="dark"] .chip,
+html[data-theme="dark"] .row-inline button {
+  background: #22262b;
+  border-color: #333941;
+  color: #c8cdd4;
+}
+
+html[data-theme="dark"] .pos-cell {
+  background: #22262b;
+  border-color: #333941;
+  color: #c8cdd4;
+}
+
+html[data-theme="dark"] .pos-cell.on {
+  background: color-mix(in srgb, var(--tp-accent) 22%, #22262b);
+  border-color: var(--tp-accent);
+  color: var(--tp-accent);
+}
+
+html[data-theme="dark"] .picker {
+  color-scheme: dark;
+}
+
+/* Must out-specify the dark card/button rules above, or the selected option
+   loses its accent fill in dark mode. */
+html[data-theme="dark"] .theme-cards label.on,
+html[data-theme="dark"] .chip.on {
+  background: var(--tp-accent);
+  border-color: var(--tp-accent);
+  color: #fff;
+}
+
+/* Tab-style tabs stay text-only in dark mode too; these must come after (and
+   out-specify) the generic dark .chip rules above. */
+html[data-theme="dark"] .tabs {
+  border-bottom-color: #333941;
+}
+
+html[data-theme="dark"] .tabs .chip {
+  background: transparent;
+  border-color: transparent;
+  color: #8c959f;
+}
+
+html[data-theme="dark"] .tabs .chip.on {
+  background: transparent;
+  border-bottom: 2px solid var(--tp-accent);
+  color: var(--tp-accent);
+}
+
+html[data-theme="dark"] .row-inline input,
+html[data-theme="dark"] .redeem input {
+  background: #22262b;
+  border-color: #333941;
+  color: #e6e8eb;
+}
+
+html[data-theme="dark"] .row-inline input::placeholder {
+  color: #6b7280;
+}
+
+html[data-theme="dark"] .site {
+  background: #22262b;
+  color: #c8cdd4;
+}
+
+html[data-theme="dark"] .history-row+.history-row {
+  border-top-color: #2a2f36;
+}
+
+html[data-theme="dark"] .history-row:hover,
+html[data-theme="dark"] .history-row:focus-visible {
+  background: #22262b;
+}
+
+html[data-theme="dark"] .history-title {
+  color: #e6e8eb;
+}
+
+html[data-theme="dark"] .history-icon-empty {
+  background: #2a2f36;
+}
+
+html[data-theme="dark"] .history-remove:hover {
+  color: #ff8078;
+  background: #372628;
+}
+
+html[data-theme="dark"] .hint.muted,
+html[data-theme="dark"] .row b,
+html[data-theme="dark"] .hint,
+html[data-theme="dark"] .row-label {
+  color: #9aa3ad;
+}
+
+html[data-theme="dark"] .swatch.active {
+  border-color: #e6e8eb;
+}
+
+/* Out-specifies the plain `.btn-reset:hover` above (which the dark block's own
+   `html[data-theme="dark"] .btn-reset` would otherwise win against). */
+html[data-theme="dark"] .btn-reset {
+  color: #ff8078;
+  border-color: #5a3233;
+  background: #2a2124;
+}
+
+html[data-theme="dark"] .btn-reset:hover {
+  background: #372628;
+  border-color: #7a4243;
+}
+
+.panel-version {
+  text-align: center;
+  margin: 10px 0 16px;
+}

@@ -1,0 +1,42 @@
+extensions
+Copyright 2026 kevincc <kevin1025253@gmail.com>
+
+This product is a derivative work of the original project "extensions"
+(https://github.com/xrr2016/extensions), Copyright 2026 冷石Boy
+<coldstoneboy@qq.com>, which is licensed under the Apache License,
+Version 2.0.
+
+The original work's copyright, patent, trademark, and attribution
+notices have been retained in the source form of this distribution,
+as required by Section 4(c) of the Apache License, Version 2.0.
+The full license text is available in the LICENSE file.
+
+========================================================================
+Modifications (Apache License, Version 2.0, Section 4(b))
+========================================================================
+
+This repository is a modified version of the original work. The
+following changes have been made to the original work:
+
+1. Version-control history was replaced with a single initial commit.
+   The commit authorship, commit dates, and commit messages of the
+   original repository are not carried over into this repository's
+   history. This change affects only version-control metadata; it does
+   not remove, alter, or obscure any copyright or attribution notice
+   contained in the source files, documentation, or assets.
+
+2. Files modified beyond the above are marked by the repository's own
+   commit history from this initial commit forward.
+
+Any further distribution of this work must preserve this NOTICE file
+and the LICENSE file, in accordance with Sections 4(a) and 4(d) of the
+Apache License, Version 2.0.
+
+========================================================================
+Trademarks (Apache License, Version 2.0, Section 6)
+========================================================================
+
+This license does not grant permission to use the trade names,
+trademarks, service marks, or product names of the original author,
+except as required for reasonable and customary use in describing the
+origin of the work and reproducing the content of the NOTICE file.

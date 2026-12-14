@@ -1,0 +1,42 @@
+{
+  "name": "extensions",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev:prelook": "pnpm -F @extensions/prelook dev",
+    "dev:prelook:firefox": "pnpm -F @extensions/prelook dev:firefox",
+    "build:prelook": "pnpm -F @extensions/prelook build",
+    "build:prelook:firefox": "pnpm -F @extensions/prelook build:firefox",
+    "zip:prelook": "pnpm -F @extensions/prelook zip",
+    "zip:prelook:firefox": "pnpm -F @extensions/prelook zip:firefox",
+    "compile:prelook": "pnpm -F @extensions/prelook compile",
+    "landing:prelook": "pnpm -F @extensions/prelook-landing dev",
+    "dev:repoways": "pnpm -F @extensions/repoways dev",
+    "dev:repoways:firefox": "pnpm -F @extensions/repoways dev:firefox",
+    "build:repoways": "pnpm -F @extensions/repoways build",
+    "build:repoways:firefox": "pnpm -F @extensions/repoways build:firefox",
+    "zip:repoways": "pnpm -F @extensions/repoways zip",
+    "zip:repoways:firefox": "pnpm -F @extensions/repoways zip:firefox",
+    "compile:repoways": "pnpm -F @extensions/repoways compile",
+    "landing:repoways": "pnpm -F @extensions/repoways-landing dev",
+    "compile": "pnpm -r --if-present compile",
+    "build": "pnpm -r --if-present build",
+    "build:firefox": "pnpm -r --if-present build:firefox",
+    "lint": "oxlint apps scripts",
+    "fmt": "oxfmt apps",
+    "fmt:check": "oxfmt --check apps",
+    "verify:locales": "node scripts/check-locales.mjs",
+    "verify:manifest": "node scripts/check-manifest.mjs",
+    "verify:landing": "node scripts/sync-landing-downloads.mjs",
+    "sync:landing": "node scripts/sync-landing-downloads.mjs --write",
+    "release:prelook": "pnpm -F @extensions/prelook release",
+    "release:repoways": "pnpm -F @extensions/repoways release"
+  },
+  "devDependencies": {
+    "@release-it/bumper": "^8.0.1",
+    "oxfmt": "^0.68.0",
+    "oxlint": "^1.83.0",
+    "release-it": "^21.0.3"
+  }
+}

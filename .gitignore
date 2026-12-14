@@ -1,0 +1,53 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+.env
+
+node_modules
+.output
+# Scratch material for the demo recording rig under apps/prelook/test/demo/.
+# Nothing on the landing page uses the video right now (the hero recording was
+# removed), so this is just "don't commit takes if you re-record".
+recordings
+apps/*/scripts/private-key.json
+stats.html
+stats-*.json
+.wxt
+web-ext.config.ts
+
+# Local-only tool state. `config.local.json` is also listed in .git/info/exclude
+# by whatever wrote it, but that file does not travel with the clone, so the rule
+# has to live here too or the first `git add -A` on a fresh machine commits it.
+.impeccable/
+
+# One-off review reports (kept on disk, not part of the repo).
+prelook-landing-seo-audit.html
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.v2c
+.tmp-*
+
+.pnpm-store/*
+
+prelook-video/*
+punk-assets/*
+vibe_images/*
+.qoder-credits/*
+.trae/*
+videos/*
+repoways-demo.html
