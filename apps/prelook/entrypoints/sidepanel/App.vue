@@ -18,10 +18,13 @@ import {
   WINDOW_PX_MAX,
   WINDOW_PX_MIN,
   WINDOW_THEMES,
-  clampSettings,
+  addSiteRule,
   clearHistory,
   historyItem,
+  mergeSettings,
+  normalizeSiteRule,
   removeHistoryEntry,
+  removeSiteRule,
   settingsItem,
   type PrelookSettings,
   type PreviewHistoryEntry,
@@ -103,6 +106,25 @@ const highlightStyleOptions = computed(() =>
     value: s,
     label: t(`highlightStyle.${s}`),
   })),
+);
+
+// Site access: off / blocklist / allowlist. The list itself is shared by both
+// list modes, so switching modes never loses the rules the user typed.
+const siteModeOptions = computed(() =>
+  (["off", "blocklist", "allowlist"] as const).map((mode) => ({
+    value: mode,
+    label: t(`sites.mode.${mode}`),
+  })),
+);
+// Empty-state and "current site" labels differ per mode: with an allowlist the
+// empty list means "nowhere", not "nothing disabled".
+const siteEmptyKey = computed(() =>
+  settings.value.siteRuleMode === "allowlist" ? "sites.empty.allowlist" : "sites.empty.blocklist",
+);
+const siteCurrentKey = computed(() =>
+  settings.value.siteRuleMode === "allowlist"
+    ? "sites.current.allowlist"
+    : "sites.current.blocklist",
 );
 
 // Window size remembers separate percent and px values: the sliders bind to
@@ -204,7 +226,7 @@ function onCustomColor(value: string) {
 async function load() {
   try {
     const stored = await settingsItem.getValue();
-    settings.value = clampSettings({ ...DEFAULT_SETTINGS, ...stored });
+    settings.value = mergeSettings(stored);
     loaded.value = true;
     themeDispose?.();
     themeDispose = watchTheme(
@@ -251,32 +273,28 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") flushSave();
 });
 
-async function disableCurrentSite() {
+/** Add the active tab's host to the list (whichever list mode is selected). */
+async function addCurrentSite() {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   if (!tab?.url) return;
   try {
     const host = new URL(tab.url).hostname;
-    if (host && !settings.value.disabledSites.includes(host)) {
-      settings.value.disabledSites = [...settings.value.disabledSites, host];
-    }
+    settings.value.siteList = addSiteRule(settings.value.siteList, host);
   } catch {
     /* non-http tab */
   }
 }
 
 function addSite() {
-  const site = newSite.value
-    .trim()
-    .toLowerCase()
-    .replace(/^\.+|\.+$/g, "");
-  if (site && !settings.value.disabledSites.includes(site)) {
-    settings.value.disabledSites = [...settings.value.disabledSites, site];
-  }
+  // Both helpers return the same array when the input is unusable, so a typo
+  // clears the box without silently adding a rule that can never match.
+  const rule = normalizeSiteRule(newSite.value);
+  if (rule) settings.value.siteList = addSiteRule(settings.value.siteList, rule);
   newSite.value = "";
 }
 
 function removeSite(site: string) {
-  settings.value.disabledSites = settings.value.disabledSites.filter((s) => s !== site);
+  settings.value.siteList = removeSiteRule(settings.value.siteList, site);
 }
 
 function resetAll() {
@@ -611,6 +629,11 @@ function onClearHistory() {
             <ToggleSwitch v-model="settings.skipImages" />
           </label>
           <label class="row switch-row">
+            <span>{{ t("video.preview") }}</span>
+            <ToggleSwitch v-model="settings.videoPreview" />
+          </label>
+          <p class="hint muted">{{ t("video.previewHint") }}</p>
+          <label class="row switch-row">
             <span>{{ t("window.rememberGeom") }}</span>
             <ToggleSwitch v-model="settings.rememberWindowGeom" />
           </label>
@@ -786,24 +809,34 @@ function onClearHistory() {
 
         <section>
           <h2 class="row-label">{{ t("panel.section.sites") }}</h2>
-          <div class="sites">
-            <span v-for="s in settings.disabledSites" :key="s" class="site">
-              {{ s }}<button @click="removeSite(s)">✕</button>
-            </span>
-            <span v-if="settings.disabledSites.length === 0" class="hint muted">{{
-              t("sites.empty")
-            }}</span>
-          </div>
-          <div class="row-inline">
-            <input
-              v-model="newSite"
-              type="text"
-              :placeholder="t('sites.addPlaceholder')"
-              @keydown.enter="addSite"
-            />
-            <button @click="addSite">{{ t("sites.add") }}</button>
-            <button @click="disableCurrentSite">{{ t("sites.current") }}</button>
-          </div>
+          <RadioGroup
+            v-model="settings.siteRuleMode"
+            name="siteRuleMode"
+            :options="siteModeOptions"
+            :dividers="false"
+          />
+          <p class="hint muted">{{ t(`sites.hint.${settings.siteRuleMode}`) }}</p>
+          <template v-if="settings.siteRuleMode !== 'off'">
+            <div class="sites">
+              <span v-for="s in settings.siteList" :key="s" class="site">
+                {{ s }}<button :aria-label="t('sites.remove')" @click="removeSite(s)">✕</button>
+              </span>
+              <span v-if="settings.siteList.length === 0" class="hint muted">{{
+                t(siteEmptyKey)
+              }}</span>
+            </div>
+            <div class="row-inline">
+              <input
+                v-model="newSite"
+                type="text"
+                :placeholder="t('sites.addPlaceholder')"
+                @keydown.enter="addSite"
+              />
+              <button @click="addSite">{{ t("sites.add") }}</button>
+              <button @click="addCurrentSite">{{ t(siteCurrentKey) }}</button>
+            </div>
+            <p class="hint muted">{{ t("sites.patternHint") }}</p>
+          </template>
         </section>
 
         <section>
@@ -845,6 +878,11 @@ function onClearHistory() {
             <span>{{ t("appearance.accent") }}</span>
             <ColorInput v-model="settings.themeColor" />
           </label>
+          <label class="row">
+            <span>{{ t("appearance.pipBarColor") }}</span>
+            <ColorInput v-model="settings.pipBarColor" />
+          </label>
+          <p class="hint muted">{{ t("appearance.pipBarHint") }}</p>
         </section>
 
         <section>

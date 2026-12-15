@@ -1,5 +1,12 @@
 import { translate } from "@/utils/i18n";
-import { DEFAULT_SETTINGS, clampSettings, isSiteDisabled, settingsItem } from "@/utils/storage";
+import {
+  addSiteRule,
+  isSiteAllowed,
+  mergeSettings,
+  removeRulesCovering,
+  settingsItem,
+  type PrelookSettings,
+} from "@/utils/storage";
 import { stripTracking } from "@/utils/tracking";
 import { translateText } from "@/utils/translate";
 
@@ -172,6 +179,30 @@ function rebuildContextMenus(): Promise<void> {
 }
 
 /**
+ * One click on the context menu's site item.
+ *
+ * "Disable" is not always "add a rule": with the panel in allowlist mode a site
+ * is off precisely when it is *not* listed, so disabling removes the rules that
+ * cover it, and enabling adds its host. With rules off, disabling first enters
+ * blocklist mode — otherwise the click would do nothing at all.
+ */
+function toggleSiteRule(
+  rules: Pick<PrelookSettings, "siteRuleMode" | "siteList">,
+  hostname: string,
+  path: string,
+): Pick<PrelookSettings, "siteRuleMode" | "siteList"> {
+  const mode = rules.siteRuleMode === "off" ? "blocklist" : rules.siteRuleMode;
+  const allowed = isSiteAllowed(rules, hostname, path);
+  // blocklist + allowed = disable (add); blocklist + blocked = enable (remove);
+  // allowlist + allowed = disable (remove); allowlist + blocked = enable (add).
+  const add = allowed === (mode === "blocklist");
+  const siteList = add
+    ? addSiteRule(rules.siteList, hostname)
+    : removeRulesCovering(rules.siteList, hostname, path);
+  return { siteRuleMode: mode, siteList };
+}
+
+/**
  * Clicking the toolbar icon must open the settings panel. Chrome/Edge declare
  * that as a behaviour rather than a handler — while it is set, `action.onClicked`
  * never fires. Firefox knows nothing about `sidePanel`: there the click is ours
@@ -198,12 +229,18 @@ export default defineBackground(() => {
   void rebuildContextMenus();
   browser.runtime.onInstalled.addListener(() => void rebuildContextMenus());
 
-  // Keep a synchronous copy of disabledSites so onShown (Chrome) can decide
-  // the menu title *before* the popup renders — that event does not wait for
-  // promises, so awaiting settingsItem.getValue() would always be one tick late.
-  let cachedDisabledSites: string[] = [];
-  const syncCache = (stored: Partial<typeof DEFAULT_SETTINGS> | undefined) => {
-    cachedDisabledSites = clampSettings({ ...DEFAULT_SETTINGS, ...stored }).disabledSites;
+  // Keep a synchronous copy of the site rule settings so onShown (Chrome) can
+  // decide the menu title *before* the popup renders — that event does not wait
+  // for promises, so awaiting settingsItem.getValue() would always be one tick
+  // late. Only the two rule fields are cached: this is read on every menu open,
+  // and copying the whole settings blob would be wasted work.
+  let cachedSiteRules: Pick<PrelookSettings, "siteRuleMode" | "siteList"> = {
+    siteRuleMode: "off",
+    siteList: [],
+  };
+  const syncCache = (stored: Partial<PrelookSettings> | undefined) => {
+    const s = mergeSettings(stored);
+    cachedSiteRules = { siteRuleMode: s.siteRuleMode, siteList: s.siteList };
   };
   void settingsItem.getValue().then(syncCache);
   void settingsItem.watch(syncCache);
@@ -213,34 +250,27 @@ export default defineBackground(() => {
     if (info.menuItemId === MENU_TOGGLE_SITE) {
       const url = tab?.url;
       if (!url || !/^https?:/i.test(url)) return;
-      let hostname: string;
+      let page: URL;
       try {
-        hostname = new URL(url).hostname;
+        page = new URL(url);
       } catch {
         return;
       }
-      const wasDisabled = isSiteDisabled(cachedDisabledSites, hostname);
-      const set = new Set(cachedDisabledSites);
-      if (wasDisabled) set.delete(hostname);
-      else set.add(hostname);
-      const nextDisabled = [...set];
+      const hostname = page.hostname;
+      const path = page.pathname + page.search;
+      const wasAllowed = isSiteAllowed(cachedSiteRules, hostname, path);
+      const next = toggleSiteRule(cachedSiteRules, hostname, path);
       // Update the local cache immediately so a fast second click / onShown
       // sees the new state before the storage write resolves.
-      cachedDisabledSites = nextDisabled;
-      // Read the full settings blob first so only disabledSites is overwritten.
+      cachedSiteRules = next;
+      // Read the full settings blob first so only the two rule fields change.
       void settingsItem
         .getValue()
-        .then((stored) =>
-          settingsItem.setValue({
-            ...DEFAULT_SETTINGS,
-            ...stored,
-            disabledSites: nextDisabled,
-          }),
-        )
+        .then((stored) => settingsItem.setValue({ ...mergeSettings(stored), ...next }))
         .then(() =>
           browser.contextMenus
             .update(MENU_TOGGLE_SITE, {
-              title: translate(wasDisabled ? "menu.disableSite" : "menu.enableSite"),
+              title: translate(wasAllowed ? "menu.disableSite" : "menu.enableSite"),
             })
             .catch(() => undefined),
         );
@@ -259,7 +289,7 @@ export default defineBackground(() => {
   // Chrome-only: refresh the menu item title every time the context menu opens,
   // so it reads "Enable" vs. "Disable" based on the *current* tab. Firefox has
   // no onShown event — it keeps whatever title setupContextMenus() last wrote.
-  // cachedDisabledSites is read synchronously on purpose: onShown does not wait
+  // cachedSiteRules is read synchronously on purpose: onShown does not wait
   // for async handlers, so an awaited storage read would land one tick too late.
   // update() alone only takes effect on the *next* menu open; refresh() makes
   // Chrome repaint the menu that is currently open.
@@ -277,16 +307,20 @@ export default defineBackground(() => {
   const menus = browser.contextMenus as ContextMenusWithOnShown;
   menus.onShown?.addListener((_info, tab) => {
     if (!tab?.url) return;
-    let hostname: string;
+    let page: URL;
     try {
-      hostname = new URL(tab.url).hostname;
+      page = new URL(tab.url);
     } catch {
       return;
     }
-    const disabled = isSiteDisabled(cachedDisabledSites, hostname);
+    const allowed = isSiteAllowed(
+      cachedSiteRules,
+      page.hostname,
+      page.pathname + page.search,
+    );
     void menus
       .update(MENU_TOGGLE_SITE, {
-        title: translate(disabled ? "menu.enableSite" : "menu.disableSite"),
+        title: translate(allowed ? "menu.disableSite" : "menu.enableSite"),
       })
       .then(() => menus.refresh?.())
       .catch(() => undefined);
@@ -316,8 +350,7 @@ export default defineBackground(() => {
         return settingsItem
           .getValue()
           .then((stored) => {
-            const s = { ...DEFAULT_SETTINGS, ...stored };
-            return s.stripTracking === false ? raw : stripTracking(raw);
+            return mergeSettings(stored).stripTracking === false ? raw : stripTracking(raw);
           })
           .catch(() => stripTracking(raw))
           .then((url) =>

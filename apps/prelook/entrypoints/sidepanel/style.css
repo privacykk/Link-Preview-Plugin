@@ -448,10 +448,13 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: 100%;
   background: #eef1f5;
   border-radius: 999px;
   padding: 2px 4px 2px 10px;
   font-size: 12px;
+  /* A long path rule must wrap instead of pushing the panel out of shape. */
+  overflow-wrap: anywhere;
 }
 
 .site button {

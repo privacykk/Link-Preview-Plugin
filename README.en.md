@@ -28,6 +28,8 @@ Both are completely free: no account, no server, no paid tier. Sponsorship is th
 </p>
 
 - **iframe first**: embeddable pages render directly; sites that block embedding (`X-Frame-Options` / CSP) fall back to reader mode, with the body sanitized through the allow-list in `extract.ts`.
+- **Video preview + picture-in-picture**: direct video files play inside the preview, while YouTube / Bilibili / Vimeo links use their embedded player; the title-bar PiP button floats the video (or the whole preview) above other windows so you can keep browsing.
+- **Site allow/blocklists**: off / blocklist / allowlist modes with host, subdomain and path-wildcard rules; the context menu can flip the current site in one click.
 - **Hover-aware**: leaving the cursor gets a 400ms grace before the window auto-closes, and the pin keeps a window open; up to 6 windows at once for comparison.
 - **Privacy, locally**: tracking-parameter stripping and phishing-feature hints both run on-device — hints only, never interception.
 - **Highly configurable**: four trigger modes, three close triggers, window size and position (including a sidebar dock), 11 color presets plus a custom color and "match the page's own accent", light/dark theme, background blur, power saver and reduced motion; settings live in a side panel.

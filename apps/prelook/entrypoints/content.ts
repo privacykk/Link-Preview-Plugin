@@ -11,8 +11,8 @@ import { createSelectionSystem, SELECTION_STYLE, type SelectionSystem } from "@/
 import { createSpeculationSystem } from "@/utils/speculation";
 import {
   clampSettings,
-  DEFAULT_SETTINGS,
-  isSiteDisabled,
+  isSiteAllowed,
+  mergeSettings,
   settingsItem,
   type PrelookSettings,
 } from "@/utils/storage";
@@ -72,7 +72,7 @@ export default defineContentScript({
   matches: ["<all_urls>"],
   runAt: "document_idle",
   main(ctx) {
-    let settings: PrelookSettings = { ...DEFAULT_SETTINGS };
+    let settings: PrelookSettings = mergeSettings();
     let power: PowerState = IDLE_POWER_STATE;
     let preview: PreviewSystem | null = null;
     let selection: SelectionSystem | null = null;
@@ -190,7 +190,9 @@ export default defineContentScript({
         return null;
       }
       if (settings.skipImages && isImageLink(href)) return null;
-      if (isSiteDisabled(settings.disabledSites, location.hostname)) return null;
+      if (!isSiteAllowed(settings, location.hostname, location.pathname + location.search)) {
+        return null;
+      }
       // Cleaned here, once: keep()/find()/open()/fetch all compare this same value.
       return { anchor, url: clampSettings(settings).stripTracking ? stripTracking(href) : href };
     }
@@ -656,7 +658,7 @@ export default defineContentScript({
     });
 
     settingsItem.getValue().then((stored: PrelookSettings | undefined) => {
-      settings = clampSettings({ ...DEFAULT_SETTINGS, ...stored });
+      settings = mergeSettings(stored);
       // Pre-create the UI host so the selection toolbar works even if no
       // preview has been opened yet (cheap: an empty zero-size shadow host).
       if (settings.enabled) void ensureUi();
@@ -669,7 +671,7 @@ export default defineContentScript({
 
     void settingsItem.watch((newVal: PrelookSettings | undefined) => {
       if (!newVal) return;
-      settings = clampSettings({ ...DEFAULT_SETTINGS, ...newVal });
+      settings = mergeSettings(newVal);
       // Re-resolve the theme: switching between light/dark/system (and back to
       // "system" following the OS) has to be picked up live.
       themeDispose?.();

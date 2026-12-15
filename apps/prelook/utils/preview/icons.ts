@@ -8,3 +8,6 @@ export const RELOAD_ICON = `<svg ${ICON_ATTRS}><polyline points="22 4 22 10 16 1
 /** Arrow up and out — the same meaning as the ↗ glyph this replaced. */
 export const OPEN_ICON = `<svg ${ICON_ATTRS}><path d="M7 17 17 7"/><polyline points="8 7 17 7 17 16"/></svg>`;
 export const CLOSE_ICON = `<svg ${ICON_ATTRS}><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+/** A screen with a smaller screen in its corner — the usual picture-in-picture
+ *  mark, drawn in the same thin-stroke set as the other header icons. */
+export const PIP_ICON = `<svg ${ICON_ATTRS}><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="6.5" height="4.5" rx="1"/></svg>`;

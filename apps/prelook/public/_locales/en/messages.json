@@ -47,6 +47,18 @@
   "preview_embedBlocked": {
     "message": "This site can't be embedded in a preview window"
   },
+  "preview_pip": {
+    "message": "Picture in picture"
+  },
+  "preview_pipExit": {
+    "message": "Exit picture in picture"
+  },
+  "preview_pipFailed": {
+    "message": "Picture in picture is not available for this preview"
+  },
+  "preview_videoFailed": {
+    "message": "This video cannot be played here — open it in a new tab"
+  },
   "selection_preview": {
     "message": "Preview"
   },
@@ -208,6 +220,12 @@
   },
   "appearance_accent": {
     "message": "Accent color"
+  },
+  "appearance_pipBarColor": {
+    "message": "Picture-in-picture bar color"
+  },
+  "appearance_pipBarHint": {
+    "message": "Highlight color of the vertical bar docked to the screen edge while picture-in-picture is active"
   },
   "theme_system": {
     "message": "Follow system"
@@ -450,10 +468,31 @@
     "message": "Drops the preview window fades and the hover progress-bar transition; also follows the system's reduce-motion setting"
   },
   "panel_section_sites": {
-    "message": "Disabled sites"
+    "message": "Site access"
   },
-  "sites_empty": {
-    "message": "No disabled sites"
+  "sites_mode_off": {
+    "message": "All sites"
+  },
+  "sites_mode_blocklist": {
+    "message": "Blocklist"
+  },
+  "sites_mode_allowlist": {
+    "message": "Allowlist"
+  },
+  "sites_hint_off": {
+    "message": "Prelook runs on every site."
+  },
+  "sites_hint_blocklist": {
+    "message": "Prelook stays off on the sites below; everywhere else it works as usual."
+  },
+  "sites_hint_allowlist": {
+    "message": "Prelook runs only on the sites below. An empty list means it stays off everywhere."
+  },
+  "sites_empty_blocklist": {
+    "message": "No blocked sites — nothing is turned off."
+  },
+  "sites_empty_allowlist": {
+    "message": "No allowed sites yet — add one to turn Prelook back on."
   },
   "sites_addPlaceholder": {
     "message": "example.com"
@@ -461,13 +500,28 @@
   "sites_add": {
     "message": "Add"
   },
-  "sites_current": {
-    "message": "Disable current site"
+  "sites_current_blocklist": {
+    "message": "Block current site"
+  },
+  "sites_current_allowlist": {
+    "message": "Allow current site"
+  },
+  "sites_patternHint": {
+    "message": "Matches the host and its subdomains. A path works too (example.com/docs), and * is a wildcard."
+  },
+  "sites_remove": {
+    "message": "Remove this site"
   },
   "extDescription": {
-    "message": "Preview links on hover — no click needed. Instant-load warmup, reader mode, selection search, risky-link hints"
+    "message": "Preview links on hover — instant warmup, video picture-in-picture, allow/blocklists, reader mode, selection search, risky-link hints"
   },
   "panel_title": {
     "message": "Prelook Settings"
+  },
+  "video_preview": {
+    "message": "Preview video links"
+  },
+  "video_previewHint": {
+    "message": "Direct video files play inside the preview; YouTube, Bilibili and Vimeo links use their embedded player. Video previews get a picture-in-picture button in the title bar."
   }
 }

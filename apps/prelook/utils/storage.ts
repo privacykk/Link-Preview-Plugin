@@ -1,3 +1,10 @@
+import { SITE_RULE_MODES, normalizeSiteRules, type SiteRuleMode } from "./siteRules";
+
+// Rule matching lives in a pure module (no `browser` / DOM) so it can be
+// unit-tested with plain Node; re-exported here because settings is where every
+// consumer already imports from.
+export * from "./siteRules";
+
 export type TriggerMode =
   | "hover"
   | "click"
@@ -220,6 +227,8 @@ export interface PrelookSettings {
   themeColor: string;
   /** Accent the preview window uses while `windowTheme` is "custom" */
   windowColor: string;
+  /** Highlight colour of the vertical picture-in-picture mini bar */
+  pipBarColor: string;
   position: PreviewPosition;
   sidebarSide: SidebarSide;
   /** Backdrop blur strength, 0-100 (shown on the preview window's hover) */
@@ -274,7 +283,13 @@ export interface PrelookSettings {
   powerSaver: PowerMode;
   /** Skip preview fades and the hover countdown bar's transition */
   reduceMotion: boolean;
-  disabledSites: string[];
+  /** Whether the site list is ignored, a blocklist or an allowlist */
+  siteRuleMode: SiteRuleMode;
+  /** Hosts / host+path rules for the mode above (see utils/siteRules.ts) */
+  siteList: string[];
+  /** Render direct video links and known video sites as a player, with a
+   *  picture-in-picture control in the preview header */
+  videoPreview: boolean;
 }
 
 export const DEFAULT_SETTINGS: PrelookSettings = {
@@ -289,6 +304,7 @@ export const DEFAULT_SETTINGS: PrelookSettings = {
   sizeUnit: "percent",
   themeColor: "#4f6bf6",
   windowColor: "#94a3b8",
+  pipBarColor: "#4f6bf6",
   position: "center",
   sidebarSide: "right",
   blurStrength: 5,
@@ -321,7 +337,9 @@ export const DEFAULT_SETTINGS: PrelookSettings = {
   closeOnMouseLeave: false,
   closeOnScroll: false,
   closeOnEscape: true,
-  disabledSites: [],
+  siteRuleMode: "off",
+  siteList: [],
+  videoPreview: true,
 };
 
 export const settingsItem = storage.defineItem<PrelookSettings>("local:prelook_settings", {
@@ -452,17 +470,34 @@ function clampBlurStrength(value: number | undefined, legacyPx: number | undefin
   return Math.min(100, Math.max(0, Math.round(raw)));
 }
 
-export function isSiteDisabled(disabledSites: string[], hostname: string): boolean {
-  if (!disabledSites.length) {
-    return false;
-  }
+/** Raw shape read back from storage, including fields retired in earlier versions. */
+type StoredSettings = Partial<PrelookSettings> & {
+  /** Pre-blacklist/allowlist switch: the blocklist, with no mode */
+  disabledSites?: string[];
+  blurPx?: number;
+  searchEngines?: string[];
+  language?: string;
+};
 
-  const host = hostname.toLowerCase();
-  return disabledSites.some((site) => {
-    const s = site.toLowerCase().trim();
-    if (!s) return false;
-    return host === s || host.endsWith(`.${s}`);
-  });
+/**
+ * Merge a stored blob over the defaults and clamp it in one step.
+ *
+ * Every entry point that reads storage goes through this instead of spreading
+ * `DEFAULT_SETTINGS` by hand, so the one-way migrations below cannot be skipped
+ * by a caller that forgot to copy the pattern. In particular, settings written
+ * before the blocklist/allowlist switch have no `siteRuleMode`: a non-empty old
+ * `disabledSites` list must keep acting as a blocklist, not silently become
+ * "off" (which would re-enable every site the user had disabled).
+ */
+export function mergeSettings(stored?: StoredSettings | null): PrelookSettings {
+  const raw = stored ?? {};
+  const merged: StoredSettings = { ...DEFAULT_SETTINGS, ...raw };
+  if (!Array.isArray(raw.siteList) && Array.isArray(raw.disabledSites)) {
+    merged.siteList = raw.disabledSites;
+    merged.siteRuleMode =
+      raw.siteRuleMode ?? (raw.disabledSites.length ? "blocklist" : "off");
+  }
+  return clampSettings(merged as PrelookSettings);
 }
 
 export function clampSettings(s: PrelookSettings): PrelookSettings {
@@ -473,12 +508,18 @@ export function clampSettings(s: PrelookSettings): PrelookSettings {
     // `browser.i18n`, which follows the browser language); strip the stale key
     // so a merged-in stored value cannot keep writing itself back.
     language: _legacyLanguage,
+    // Retired field, migrated into siteList/siteRuleMode by mergeSettings().
+    disabledSites: _legacyDisabledSites,
     ...rest
   } = s as PrelookSettings & {
     blurPx?: number;
     searchEngines?: string[];
     language?: string;
+    disabledSites?: string[];
   };
+  const siteRuleMode: SiteRuleMode = SITE_RULE_MODES.includes(s.siteRuleMode)
+    ? s.siteRuleMode
+    : DEFAULT_SETTINGS.siteRuleMode;
   const windowTheme: WindowTheme = WINDOW_THEMES.some((w) => w.id === s.windowTheme)
     ? s.windowTheme
     : DEFAULT_SETTINGS.windowTheme;
@@ -571,6 +612,18 @@ export function clampSettings(s: PrelookSettings): PrelookSettings {
     // appearance tab. Nothing writes one from the other.
     themeColor: s.themeColor || DEFAULT_SETTINGS.themeColor,
     windowColor: s.windowColor || DEFAULT_SETTINGS.windowColor,
+    pipBarColor: /^#[0-9a-fA-F]{6}$/.test(s.pipBarColor)
+      ? s.pipBarColor
+      : DEFAULT_SETTINGS.pipBarColor,
     maxWindows: Math.min(MAX_WINDOWS_LIMIT, Math.max(1, s.maxWindows)),
+    // A mode removed between versions must not leave the site list inert in an
+    // unpredictable direction, so unknown values fall back to the default.
+    siteRuleMode,
+    // Normalising here (not only in the panel) means hand-edited storage cannot
+    // smuggle in an empty/duplicate/garbage rule that is then matched on every
+    // hover.
+    siteList: normalizeSiteRules(s.siteList),
+    videoPreview:
+      typeof s.videoPreview === "boolean" ? s.videoPreview : DEFAULT_SETTINGS.videoPreview,
   };
 }

@@ -4,7 +4,7 @@ import {
     SEARCH_ENGINES,
     TRANSLATE_ENGINES,
     clampSettings,
-    isSiteDisabled,
+    isSiteAllowed,
     type PrelookSettings,
     type TranslateEngine,
 } from "@/utils/storage";
@@ -287,7 +287,7 @@ export function createSelectionSystem(
     rect: DOMRect | null;
   }) {
     const s = clampSettings(deps.getSettings());
-    if (!s.selectionSearch || !s.enabled || isSiteDisabled(s.disabledSites, location.hostname)) {
+    if (!s.selectionSearch || !s.enabled || !isSiteAllowed(s, location.hostname, location.pathname + location.search)) {
       hide();
       return;
     }

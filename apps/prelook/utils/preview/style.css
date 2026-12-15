@@ -94,6 +94,14 @@
   outline: none;
 }
 
+/* Focus decides the stacking order: the window holding keyboard focus (its
+   chrome, reader or an iframe inside it) is lifted over newer windows even
+   when its inline rank is lower. Another window focused later wins because
+   only one element has focus at a time. */
+.tp-win:focus-within {
+  z-index: 2147483646 !important;
+}
+
 .tp-win.tp-out {
   opacity: 0;
   transform: scale(.96);
@@ -104,6 +112,14 @@
 .tp-win.tp-sidebar {
   border-radius: 0;
   height: 100vh;
+}
+
+/* Native video PiP: the media floats in the browser's window, so the in-page
+   window collapses into the side bar below. Opacity (not display) keeps the
+   <video>/frame alive for the PiP session. */
+.tp-win.tp-pip-hidden {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Title bar across the top of the window. Absolute and out of flow, paired with
@@ -268,8 +284,10 @@
   transition: transform .15s ease;
 }
 
-/* A pinned window keeps its control lit so the state is readable at a glance. */
-.tp-pin.tp-on {
+/* A pinned window keeps its control lit so the state is readable at a glance.
+   The PiP control uses the same lit state while a floating video is open. */
+.tp-pin.tp-on,
+.tp-pip-btn.tp-on {
   background: color-mix(in srgb, var(--tp-accent, #4f6bf6) 16%, transparent);
   color: var(--tp-accent, #4f6bf6);
 }
@@ -309,6 +327,10 @@
   min-height: 0;
   background: var(--tp-surface);
   padding-top: var(--tp-head-height);
+  /* Cropped video frames are deliberately wider/taller than the window (see
+     isolateFrameContent); clip them to the content area. The absolute panes
+     resolve against the padding box, so this changes nothing for them. */
+  overflow: hidden;
 }
 
 .tp-body>iframe {
@@ -316,6 +338,17 @@
   height: 100%;
   border: 0;
   display: block;
+}
+
+/* Direct video files get our own player. The black letterbox is deliberate:
+   a portrait clip inside a landscape window should read as video, not as a
+   page that failed to load. */
+.tp-body>video.tp-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+  object-fit: contain;
 }
 
 .tp-skeleton {
@@ -507,6 +540,115 @@
   background: color-mix(in srgb, var(--tp-accent, #4f6bf6) 22%, transparent);
 }
 
+/* ---------- PiP mini bar ---------- */
+/* A highlighted vertical stand-in docked to the viewport edge nearest the window
+   whose media is floating in picture-in-picture. Clicking it leaves PiP. The
+   colour comes from the `pipBarColor` setting (--tp-pip-color), with a matching
+   ink (--tp-pip-ink) chosen by luminance so light picks stay readable. */
+.tp-mini {
+  position: fixed;
+  z-index: 2147483646;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 40px;
+  max-height: calc(100vh - 16px);
+  padding: 10px 0 12px;
+  color: var(--tp-pip-ink, #fff);
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, #fff 24%, transparent),
+      transparent 34%,
+      color-mix(in srgb, #000 18%, transparent)),
+    linear-gradient(155deg,
+      color-mix(in srgb, var(--tp-pip-color, #4f6bf6) 78%, #fff),
+      var(--tp-pip-color, #4f6bf6) 50%,
+      color-mix(in srgb, var(--tp-pip-color, #4f6bf6) 76%, #000));
+  border: 1px solid color-mix(in srgb, #fff 34%, transparent);
+  box-shadow:
+    0 8px 26px color-mix(in srgb, var(--tp-pip-color, #4f6bf6) 46%, transparent),
+    0 2px 8px rgba(0, 0, 0, .22),
+    inset 0 1px 0 color-mix(in srgb, #fff 40%, transparent);
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: box-shadow .12s ease, filter .12s ease, transform .12s ease;
+}
+
+.tp-mini[data-side='left'] {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 14px 14px 0;
+}
+
+.tp-mini[data-side='right'] {
+  right: 0;
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
+}
+
+.tp-mini:hover {
+  filter: brightness(1.08) saturate(1.12);
+  box-shadow:
+    0 10px 32px color-mix(in srgb, var(--tp-pip-color, #4f6bf6) 60%, transparent),
+    0 3px 10px rgba(0, 0, 0, .26),
+    inset 0 1px 0 color-mix(in srgb, #fff 48%, transparent);
+}
+
+.tp-mini:active {
+  transform: scale(.97);
+}
+
+.tp-mini:focus-visible {
+  outline: 2px solid var(--tp-pip-ink, #fff);
+  outline-offset: -4px;
+}
+
+.tp-mini-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tp-pip-ink, #fff) 20%, transparent);
+  color: var(--tp-pip-ink, #fff);
+}
+
+.tp-mini-icon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.tp-mini-title {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(140px, 32vh);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.tp-mini-tag {
+  flex: none;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--tp-pip-ink, #fff) 40%, transparent);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: .12em;
+  opacity: .78;
+  white-space: nowrap;
+}
+
 /* ---------- dark appearance ---------- */
 /* The resolved theme is written to the shadow host as data-tp-theme (see
    content.ts), so both this file's UI and the selection toolbar follow it. */
@@ -596,6 +738,7 @@
 :host([data-tp-motion]) .tp-overlay,
 :host([data-tp-motion]) .tp-win,
 :host([data-tp-motion]) .tp-hl,
+:host([data-tp-motion]) .tp-mini,
 :host([data-tp-motion]) .tp-btn,
 :host([data-tp-motion]) .tp-pin svg,
 :host([data-tp-motion]) .tp-resize {

@@ -44,6 +44,18 @@
   "preview_embedBlocked": {
     "message": "该网站不允许嵌入预览窗"
   },
+  "preview_pip": {
+    "message": "画中画"
+  },
+  "preview_pipExit": {
+    "message": "退出画中画"
+  },
+  "preview_pipFailed": {
+    "message": "当前浏览器无法为这个预览开启画中画"
+  },
+  "preview_videoFailed": {
+    "message": "这个视频无法在此播放——请在新标签页打开"
+  },
   "selection_preview": {
     "message": "预览"
   },
@@ -205,6 +217,12 @@
   },
   "appearance_accent": {
     "message": "主题色"
+  },
+  "appearance_pipBarColor": {
+    "message": "画中画悬浮条颜色"
+  },
+  "appearance_pipBarHint": {
+    "message": "显示画中画时贴在屏幕边缘的竖条高亮颜色"
   },
   "theme_system": {
     "message": "跟随系统"
@@ -450,10 +468,31 @@
     "message": "关闭预览窗淡入淡出与悬停进度条过渡；系统开启「减少动态效果」时同样生效"
   },
   "panel_section_sites": {
-    "message": "禁用站点"
+    "message": "站点黑白名单"
   },
-  "sites_empty": {
-    "message": "暂无禁用站点"
+  "sites_mode_off": {
+    "message": "全部网站"
+  },
+  "sites_mode_blocklist": {
+    "message": "黑名单"
+  },
+  "sites_mode_allowlist": {
+    "message": "白名单"
+  },
+  "sites_hint_off": {
+    "message": "Prelook 在所有网站上生效。"
+  },
+  "sites_hint_blocklist": {
+    "message": "下列网站不启用 Prelook，其他网站照常生效。"
+  },
+  "sites_hint_allowlist": {
+    "message": "仅下列网站启用 Prelook；列表为空时所有网站都不启用。"
+  },
+  "sites_empty_blocklist": {
+    "message": "还没有屏蔽站点——目前所有网站都启用。"
+  },
+  "sites_empty_allowlist": {
+    "message": "还没有允许站点——添加后 Prelook 才会在这些网站生效。"
   },
   "sites_addPlaceholder": {
     "message": "example.com"
@@ -461,13 +500,28 @@
   "sites_add": {
     "message": "添加"
   },
-  "sites_current": {
-    "message": "禁用当前站点"
+  "sites_current_blocklist": {
+    "message": "屏蔽当前站点"
+  },
+  "sites_current_allowlist": {
+    "message": "允许当前站点"
+  },
+  "sites_patternHint": {
+    "message": "匹配该域名及其子域名；也可写路径（example.com/docs），* 表示通配。"
+  },
+  "sites_remove": {
+    "message": "移除该站点"
   },
   "extDescription": {
-    "message": "极速预览，无需等待 — 链接预热秒开、阅读模式、划词搜索、风险提示"
+    "message": "极速预览，无需等待 — 链接预热秒开、视频预览与画中画、站点黑白名单、阅读模式、划词搜索、风险提示"
   },
   "panel_title": {
     "message": "Prelook 设置"
+  },
+  "video_preview": {
+    "message": "视频链接预览"
+  },
+  "video_previewHint": {
+    "message": "直链视频在预览窗内播放；YouTube、Bilibili、Vimeo 链接使用内嵌播放器。视频预览的标题栏会多一个画中画按钮。"
   }
 }

@@ -12,6 +12,7 @@ import {
   type WindowThemePreset,
 } from "@/utils/storage";
 import type { TranslateReply } from "@/utils/translate";
+import { parseVideoLink, type VideoSource } from "@/utils/video";
 import {
   AUTO_CLOSE_GRACE_MS,
   EXIT_MS,
@@ -22,7 +23,7 @@ import {
   MIN_RESIZE_H,
   MIN_RESIZE_W,
 } from "./constants";
-import { CLOSE_ICON, OPEN_ICON, PIN_ICON, RELOAD_ICON } from "./icons";
+import { CLOSE_ICON, OPEN_ICON, PIN_ICON, PIP_ICON, RELOAD_ICON } from "./icons";
 import type { AnchorInfo, FetchReply, PreviewDeps, PreviewSystem, WindowInstance } from "./types";
 import { createHighlight, createNotice, createProgress } from "./widgets";
 // `?raw` inlines the stylesheet as a string at build time. It has to be a
@@ -33,6 +34,83 @@ import PREVIEW_STYLE from "./style.css?raw";
 
 export type { AnchorInfo, PreviewDeps, PreviewSystem } from "./types";
 export { PREVIEW_STYLE };
+
+/** Extra CSS for the Document Picture-in-Picture document.
+ *
+ *  PREVIEW_STYLE is written for the shadow root, so its token block lives on
+ *  `:host` — which matches nothing once the same sheet is injected into a PiP
+ *  document. The PiP body therefore re-declares those tokens and turns the
+ *  window into a full-bleed surface. The inline geometry saved by place() is
+ *  replaced while the root lives here (see enterDocPip), so this block only
+ *  needs to cover what survives that. */
+const PIP_DOC_STYLE = `
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0d10; }
+  body.tp-pip-doc {
+    --tp-base: #fff;
+    --tp-ink: #1f2328;
+    --tp-surface: #fff;
+    --tp-head-height: 30px;
+    --tp-line: color-mix(in srgb, var(--tp-ink) 12%, transparent);
+    --tp-soft: color-mix(in srgb, var(--tp-ink) 7%, var(--tp-surface));
+    color-scheme: light;
+  }
+  body.tp-pip-doc[data-tp-theme='dark'] {
+    --tp-base: #1e2126;
+    --tp-ink: #e6e8eb;
+    --tp-surface: #1e2126;
+    color-scheme: dark;
+  }
+  body.tp-pip-doc .tp-win {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    opacity: 1;
+  }
+  body.tp-pip-doc .tp-win .tp-resize { display: none; }
+  body.tp-pip-doc .tp-head-info { cursor: default !important; }
+`;
+
+/** Chrome/Edge expose this on `window`; Firefox does not (yet). */
+interface DocumentPipApi {
+  requestWindow?: (options?: {
+    width?: number;
+    height?: number;
+    disallowReturnToOpener?: boolean;
+  }) => Promise<Window>;
+}
+
+function documentPipApi(): DocumentPipApi | undefined {
+  return (window as unknown as { documentPictureInPicture?: DocumentPipApi })
+    .documentPictureInPicture;
+}
+
+/** Whether the browser can float a plain `<video>` with the native PiP API. */
+function nativePipAvailable(): boolean {
+  return (
+    typeof HTMLVideoElement !== "undefined" &&
+    ("requestPictureInPicture" in HTMLVideoElement.prototype ||
+      ("pictureInPictureEnabled" in document && document.pictureInPictureEnabled === true))
+  );
+}
+
+/** Whether this window can enter picture-in-picture for the given source. A
+ *  direct file uses the native video API on every browser that has it; an
+ *  embedded cross-origin player can only be floated by moving the whole preview
+ *  into a Document PiP window, which is Chromium-only. A same-origin watch page
+ *  (isolateSelector) exposes its own `<video>`, so native video PiP can float
+ *  that too — no iframe reload, no playback pause. */
+function pipSupported(video: VideoSource): boolean {
+  if (video.kind === "file") return nativePipAvailable();
+  if (video.isolateSelector) {
+    return nativePipAvailable() || typeof documentPipApi()?.requestWindow === "function";
+  }
+  return typeof documentPipApi()?.requestWindow === "function";
+}
 
 /**
  * Builds the window content root (with overlay + windows) inside a container
@@ -53,8 +131,15 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
   const noticeBar = createNotice(shadow, deps.i18n);
   const highlight = createHighlight(shadow);
   const windows: WindowInstance[] = [];
+  /** Videos whose PiP enter/leave listeners are already bound (a same-origin
+   *  frame's player can be adopted across several PiP toggles). */
+  const boundVideos = new WeakSet<HTMLVideoElement>();
   let nextId = 1;
-  let zIndex = 2147483641;
+  // Window stacking lives in a fixed band under the focused/mini-bar layer
+  // (2147483646) and the progress/notice toasts (2147483647). Re-rank the open
+  // windows instead of incrementing one counter forever: maxWindows is 6, so
+  // the band never has to grow.
+  const Z_BASE = 2147483640;
   // Per-site window geometry, mirrored from storage at startup. The read is
   // fire-and-forget: by the time a hover opens a window it has landed, and a
   // miss only means the first window follows the plain settings.
@@ -62,6 +147,26 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
   void windowGeomItem.getValue().then((m) => {
     if (m) hostGeoms = m;
   });
+
+  /** The window whose shadow tree currently owns focus (chrome, reader or an
+   *  iframe). `document.activeElement` retargets to the shadow host, so the
+   *  shadow root's own activeElement is the one that names the window. */
+  function focusedWindow(): WindowInstance | undefined {
+    const active = shadow.activeElement;
+    if (!active) return undefined;
+    return windows.find((w) => !w.closed && (w.root === active || w.root.contains(active)));
+  }
+
+  /** Move `win` to the top of the open-window stack and re-rank the rest into
+   *  the fixed band. Called when a window takes focus, is clicked or (re)opens. */
+  function restack(win: WindowInstance) {
+    if (win.closed) return;
+    const live = windows.filter((w) => !w.closed && w !== win);
+    live.push(win);
+    live.forEach((w, i) => {
+      w.root.style.zIndex = String(Z_BASE + i);
+    });
+  }
 
   function settings(): PrelookSettings {
     return clampSettings(deps.getSettings());
@@ -250,6 +355,16 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     root.style.removeProperty("--tp-ink");
   }
 
+  /** Paint the picture-in-picture mini bar: the window preset still drives its
+   *  chrome tokens, while `pipBarColor` owns the highlight fill and a matching
+   *  ink colour keeps the vertical label readable on light picks. */
+  function applyMiniBarVisual(bar: HTMLButtonElement, s: PrelookSettings, win: WindowInstance) {
+    applyWindowTheme(bar, windowPreset(s), windowAccent(s, win));
+    const color = s.pipBarColor || "#4f6bf6";
+    bar.style.setProperty("--tp-pip-color", color);
+    bar.style.setProperty("--tp-pip-ink", contrastInk(color));
+  }
+
   function applyVisualVars() {
     const s = settings();
     const strength = Math.min(100, Math.max(0, blurStrength())) / 100;
@@ -266,6 +381,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       win.root.style.setProperty("--tp-w", cssSize(s, s.sizeUnit === "px" ? s.widthPx : s.width));
       win.root.style.setProperty("--tp-h", cssSize(s, s.sizeUnit === "px" ? s.heightPx : s.height));
       win.root.classList.toggle("tp-nofrost", frostDisabled());
+      if (win.pipMiniEl) applyMiniBarVisual(win.pipMiniEl, s, win);
     }
   }
 
@@ -274,7 +390,10 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
   }
 
   function place(win: WindowInstance) {
-    if (win.manualPosition) return;
+    // The root is living in the PiP document: host-viewport coordinates mean
+    // nothing there, and place() runs on resize / settings changes. The PiP
+    // document lays the window out itself; restoring calls place() again.
+    if (win.manualPosition || win.docPipWindow) return;
     const s = settings();
     const vw = innerWidth;
     const vh = innerHeight;
@@ -396,6 +515,12 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     win.pinBtnEl.title = deps.i18n.t(win.pinned ? "preview.unpin" : "preview.pin");
     win.reloadBtnEl.title = deps.i18n.t("preview.reload");
     win.openBtnEl.title = deps.i18n.t("preview.openTab");
+    if (win.pipBtnEl) {
+      const active = pipActive(win);
+      win.pipBtnEl.classList.toggle("tp-on", active);
+      win.pipBtnEl.setAttribute("aria-pressed", String(active));
+      win.pipBtnEl.title = deps.i18n.t(active ? "preview.pipExit" : "preview.pip");
+    }
     // The Esc hint follows the setting: hidden from the tooltip once the user
     // turns the shortcut off.
     win.closeBtnEl.title = deps.i18n.t(
@@ -410,6 +535,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       win.riskBadge.title = label;
       win.riskBadge.classList.add("tp-show");
     }
+    updateMiniBarText(win);
   }
 
   function releaseExcept(url: string | null) {
@@ -417,16 +543,20 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     // path: with it off, windows stay until something else closes them.
     if (!settings().closeOnMouseLeave) return;
     for (const win of windows) {
-      if (win.closed || win.url === url || win.pinned) continue;
+      // A window that lives in picture-in-picture is being watched, not
+      // hovered: the pointer is outside the page (or inside the floating
+      // window), so the pointer-leave rule must not tear it down.
+      if (win.closed || win.url === url || win.pinned || pipActive(win)) continue;
       clearClose(win);
       win.closeTimer = setTimeout(() => closeWindow(win), AUTO_CLOSE_GRACE_MS);
     }
   }
 
-  /** Immediate (but still animated) close of every unpinned window. */
+  /** Immediate (but still animated) close of every window the pointer does not
+   *  hold; pinned and picture-in-picture windows are the user's explicit keep. */
   function dismissUnpinned() {
     for (const win of [...windows]) {
-      if (!win.closed && !win.pinned) closeWindow(win);
+      if (!win.closed && !win.pinned && !pipActive(win)) closeWindow(win);
     }
   }
 
@@ -435,8 +565,12 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
    *  every window is pinned). */
   function closableTopWindow(): WindowInstance | undefined {
     let top: WindowInstance | undefined;
+    // The focused window is painted on top regardless of the inline ranks
+    // (`.tp-win:focus-within`), so it is the one Escape should close.
+    const focused = focusedWindow();
+    if (focused && !focused.pinned && !pipActive(focused)) return focused;
     for (const win of windows) {
-      if (win.closed || win.pinned) continue;
+      if (win.closed || win.pinned || pipActive(win)) continue;
       if (!top || Number(win.root.style.zIndex || 0) >= Number(top.root.style.zIndex || 0)) {
         top = win;
       }
@@ -451,7 +585,25 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     if (win.closed) return;
     win.closed = true;
     clearClose(win);
+    removeMiniBar(win);
     if (win.loadTimer) clearTimeout(win.loadTimer);
+    // Leaving the media element in the document while its PiP window is open
+    // would keep a frame-less video alive; exiting first lets the browser
+    // close the floating window the same way it does for a normal video.
+    if (win.videoPipActive) {
+      win.videoPipActive = false;
+      // The video may live in a same-origin preview frame, whose document owns
+      // the PiP session — exit through its ownerDocument, not ours.
+      void (win.videoEl?.ownerDocument ?? document).exitPictureInPicture().catch(() => undefined);
+    }
+    // A Document PiP window owns the root node at this moment. Closing it fires
+    // `pagehide`, whose handler sees `win.closed` and drops the node instead of
+    // moving it back into the shadow root.
+    const pip = win.docPipWindow;
+    if (pip) {
+      win.docPipWindow = null;
+      pip.close();
+    }
     const i = windows.indexOf(win);
     if (i >= 0) windows.splice(i, 1);
     for (const other of windows) if (!other.manualPosition) place(other);
@@ -502,8 +654,13 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
   function renderIframe(win: WindowInstance) {
     const frame = document.createElement("iframe");
     frame.src = win.url;
+    // `unload` alone: every other feature keeps its default allowlist. It lets
+    // the framed page run its unload handlers instead of logging Chrome's
+    // deprecation violation into the host page's console.
+    frame.allow = "unload";
     frame.referrerPolicy = "no-referrer-when-downgrade";
     win.iframe = frame;
+    frame.addEventListener("focus", () => restack(win));
     setBodyContent(win, frame);
     win.loadTimer = setTimeout(() => {
       win.loadTimer = undefined;
@@ -519,6 +676,647 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       // the host page or from fetched markup until this moment.
       refreshAutoAccent(win);
     });
+  }
+
+  /** True while this window is being watched somewhere other than the page:
+   *  a native video PiP or a whole-window Document PiP. All automatic close
+   *  triggers treat it like a pinned window. */
+  function pipActive(win: WindowInstance): boolean {
+    return !!win.docPipWindow || win.videoPipActive === true;
+  }
+
+  /** Viewport point a window occupies when PiP begins; the mini bar docks to
+   *  that side. Call before the window is hidden or moved into a PiP document. */
+  function anchorOf(win: WindowInstance): { x: number; y: number } {
+    const r = win.root.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  function updateMiniBarText(win: WindowInstance) {
+    const bar = win.pipMiniEl;
+    if (!bar) return;
+    const title = win.titleEl.textContent || safeHostname(win.url);
+    const titleEl = bar.querySelector<HTMLElement>(".tp-mini-title");
+    if (titleEl) titleEl.textContent = title;
+    const tag = bar.querySelector<HTMLElement>(".tp-mini-tag");
+    if (tag) tag.textContent = deps.i18n.t("preview.pip");
+    bar.title = deps.i18n.t("preview.pipExit");
+    bar.setAttribute("aria-label", `${title} — ${deps.i18n.t("preview.pipExit")}`);
+  }
+
+  function ensureMiniBar(win: WindowInstance): HTMLButtonElement {
+    let bar = win.pipMiniEl;
+    if (!bar) {
+      bar = document.createElement("button");
+      bar.type = "button";
+      bar.className = "tp-mini";
+      const icon = document.createElement("span");
+      icon.className = "tp-mini-icon";
+      icon.innerHTML = PIP_ICON;
+      const title = document.createElement("span");
+      title.className = "tp-mini-title";
+      const tag = document.createElement("span");
+      tag.className = "tp-mini-tag";
+      bar.append(icon, title, tag);
+      // The collapsed stand-in is the way back: clicking it leaves PiP, which
+      // removes the bar and restores the window.
+      bar.addEventListener("click", () => {
+        if (win.closed) return;
+        if (win.docPipWindow) void toggleDocPip(win);
+        else if (win.videoPipActive) void toggleNativePip(win);
+      });
+      win.pipMiniEl = bar;
+    }
+    updateMiniBarText(win);
+    applyMiniBarVisual(bar, settings(), win);
+    return bar;
+  }
+
+  /** Re-position every visible mini bar at the viewport edge nearest the window
+   *  it replaced, stacking bars on the same edge so they never overlap. */
+  function placePipMiniBars() {
+    const visible = windows.filter((w) => !w.closed && w.pipMiniEl?.isConnected);
+    if (!visible.length) return;
+    const vw = innerWidth;
+    const vh = innerHeight;
+    const sides: Record<"left" | "right", { bar: HTMLButtonElement; y: number }[]> = {
+      left: [],
+      right: [],
+    };
+    for (const win of visible) {
+      const bar = win.pipMiniEl!;
+      const anchor = win.pipMiniAnchor ?? { x: vw / 2, y: vh / 2 };
+      const side = anchor.x < vw / 2 ? "left" : "right";
+      const h = bar.offsetHeight || MINI_BAR_FALLBACK_H;
+      const desired = Math.min(Math.max(8, anchor.y - h / 2), Math.max(8, vh - h - 8));
+      sides[side].push({ bar, y: desired });
+    }
+    for (const side of ["left", "right"] as const) {
+      const list = sides[side].sort((a, b) => a.y - b.y);
+      let cursor = 8;
+      for (const item of list) {
+        const h = item.bar.offsetHeight || MINI_BAR_FALLBACK_H;
+        let y = Math.max(item.y, cursor);
+        y = Math.min(y, Math.max(8, vh - h - 8));
+        item.bar.dataset.side = side;
+        item.bar.style.top = `${y}px`;
+        cursor = y + h + 8;
+      }
+    }
+  }
+
+  /** Drop the stand-in and let the window paint again after PiP ends. */
+  function removeMiniBar(win: WindowInstance) {
+    win.pipMiniEl?.remove();
+    win.pipMiniEl = undefined;
+    win.pipMiniAnchor = undefined;
+    // The hidden class is cleared by syncPipMini (not here): a window closing
+    // while pinned in native PiP should stay collapsed through its fade-out.
+    placePipMiniBars();
+  }
+
+  /** Collapse a preview while its media floats, and bring it back when PiP
+   *  ends. Native video PiP leaves the window in the page, so it is hidden;
+   *  Document PiP has already moved the window into the PiP document, so only
+   *  the side bar is shown there. */
+  function syncPipMini(win: WindowInstance) {
+    if (win.closed) {
+      removeMiniBar(win);
+      return;
+    }
+    const native = win.videoPipActive === true && !win.docPipWindow;
+    win.root.classList.toggle("tp-pip-hidden", native);
+    if (native) {
+      // A hidden window must not keep keyboard focus (and with it the
+      // focus-within lift); otherwise later previews open behind an invisible
+      // window and keep receiving keystrokes.
+      const focused = shadow.activeElement as HTMLElement | null;
+      if (focused && win.root.contains(focused)) focused.blur();
+      win.hovered = false;
+      syncOverlay();
+    }
+    if (!pipActive(win)) {
+      removeMiniBar(win);
+      return;
+    }
+    const bar = ensureMiniBar(win);
+    if (!bar.isConnected) shadow.appendChild(bar);
+    placePipMiniBars();
+  }
+
+  /** Render a video link instead of the page: our own `<video>` for direct
+   *  media files, the site's embeddable player for the known hosts. No fetch and
+   *  no reader fallback — a player UI would only produce garbage there. */
+  function renderVideo(win: WindowInstance, video: VideoSource) {
+    if (video.kind === "file") {
+      const el = document.createElement("video");
+      el.className = "tp-video";
+      el.src = video.src;
+      el.controls = true;
+      el.autoplay = true;
+      el.playsInline = true;
+      el.preload = "metadata";
+      el.addEventListener("error", () => {
+        if (win.closed) return;
+        // The header still carries a PiP control aimed at this element; drop
+        // both before the body turns into the error card, so a later click
+        // cannot try to float a detached video.
+        win.videoEl = undefined;
+        win.pipBtnEl?.remove();
+        win.pipBtnEl = undefined;
+        showError(win, "preview.videoFailed");
+      });
+      // The header's PiP control follows the element's own state, which the
+      // user can also change from the browser's native PiP UI.
+      el.addEventListener("enterpictureinpicture", () => {
+        win.videoPipActive = true;
+        win.pipMiniAnchor ??= anchorOf(win);
+        syncPipMini(win);
+        syncHeaderButtons(win);
+      });
+      el.addEventListener("leavepictureinpicture", () => {
+        win.videoPipActive = false;
+        syncPipMini(win);
+        restack(win);
+        syncHeaderButtons(win);
+      });
+      win.videoEl = el;
+      win.iframe = undefined;
+      setBodyContent(win, el);
+      // A hover has no user activation, so autoplay with sound is usually
+      // rejected; the controls are the fallback, so a rejection is not an error.
+      void el.play().catch(() => undefined);
+      refreshAutoAccent(win);
+      return;
+    }
+    const frame = document.createElement("iframe");
+    frame.className = "tp-video-embed";
+    // Autoplay is requested in the URL; these permissions let a player that is
+    // allowed to start also use fullscreen / PiP from its own controls.
+    // `unload` opts the framed page back out of Chrome's unload deprecation
+    // (default allowlist is now `()`), so its cleanup handlers run and the
+    // console stays free of "[Violation] unload is not allowed" noise.
+    frame.allow =
+      "autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write; unload";
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = "no-referrer-when-downgrade";
+    // A same-origin watch page (bilibili on bilibili.com) arrives with the
+    // full site chrome around the player; crop the frame down to the player
+    // once it exists, so the window is just the video.
+    //
+    // The clipping box must be built BEFORE the frame loads and the frame must
+    // never move afterwards: reparenting an iframe reloads it. Moving it into
+    // the crop box after the player mounted meant every load fired `load`
+    // again, which mounted another crop box — an endless reload loop that
+    // eventually left the crop box at 0×0, i.e. the black preview window.
+    let cropBox: HTMLDivElement | undefined;
+    if (video.isolateSelector) {
+      cropBox = document.createElement("div");
+      cropBox.className = "tp-crop";
+      cropBox.style.position = "absolute";
+      cropBox.style.overflow = "hidden";
+      frame.style.position = "absolute";
+      frame.style.border = "0";
+      frame.style.display = "block";
+      frame.style.width = `${CROP_LAYOUT_W}px`;
+      frame.style.height = `${CROP_LAYOUT_H}px`;
+      frame.style.transformOrigin = "0 0";
+      cropBox.appendChild(frame);
+      // Black surround: the letterbox around a 16:9 player should read as
+      // video, not as page background (same choice as the direct-file player).
+      win.body.style.background = "#000";
+    }
+    win.videoEl = undefined;
+    win.iframe = frame;
+    frame.addEventListener("focus", () => restack(win));
+    if (cropBox) {
+      const box = cropBox;
+      const selector = video.isolateSelector!;
+      setBodyContent(win, box);
+      // A navigation (reload, in-page link) produces a fresh document, so the
+      // previous poll/crop must become stale; the generation token does that.
+      let generation = 0;
+      frame.addEventListener("load", () => {
+        const gen = ++generation;
+        isolateFrameContent(frame, win.body, box, selector, () => gen === generation);
+      });
+    } else {
+      setBodyContent(win, frame);
+    }
+    // Set the URL last: the frame is already styled, mounted and listening for
+    // its load event before the first navigation starts.
+    frame.src = video.src;
+    refreshAutoAccent(win);
+  }
+
+  /** Layout size a cropped frame renders at: desktop territory, so the site
+   *  keeps its normal layout with the player fully visible (a small viewport
+   *  is what trips bilibili's floating mini-player). */
+  const CROP_LAYOUT_W = 1600;
+  const CROP_LAYOUT_H = 900;
+
+  /** Crop a same-origin watch page down to its player WITHOUT touching the
+   *  framed DOM: the frame renders at a fixed desktop layout size, then a
+   *  CSS transform scales and shifts it until the player's rect fills the
+   *  window's content box. Two earlier attempts mutated the framed page
+   *  instead (hide the player's siblings; reparent the player onto <body>)
+   *  and both fought bilibili's layout JS — the scroll-triggered mini-player
+   *  fired and the video shrank to a small floating box. Transforms hit-test
+   *  correctly, so the player's controls stay clickable. */
+  function isolateFrameContent(
+    frame: HTMLIFrameElement,
+    body: HTMLElement,
+    box: HTMLElement,
+    selector: string,
+    isCurrent: () => boolean,
+  ) {
+    // The framed page is a SPA, so the player mounts after the load event —
+    // poll briefly and give up quietly (leaving the full page) if it never
+    // does.
+    const deadline = Date.now() + 15_000;
+    const timer = setInterval(() => {
+      if (!frame.isConnected || !isCurrent() || Date.now() > deadline) {
+        clearInterval(timer);
+        return;
+      }
+      let doc: Document | null = null;
+      try {
+        doc = frame.contentDocument;
+      } catch {
+        // Cross-origin frames refuse DOM access — keep the full page.
+        clearInterval(timer);
+        return;
+      }
+      if (!doc?.querySelector(selector)) return;
+      clearInterval(timer);
+      startCrop(frame, body, box, doc!, selector);
+    }, 300);
+  }
+
+  function startCrop(
+    frame: HTMLIFrameElement,
+    body: HTMLElement,
+    box: HTMLElement,
+    doc: Document,
+    selector: string,
+  ) {
+    const view = doc.defaultView;
+    // The box and frame were assembled in renderVideo before the first load.
+    // Do NOT move the frame here: reparenting an iframe reloads it, which
+    // restarted the framed site and left this crop measuring a dead document
+    // (the "video reloads to a black screen" bug). Sizing the frame is safe —
+    // it only changes layout.
+    frame.style.position = "absolute";
+    frame.style.border = "0";
+    frame.style.display = "block";
+    frame.style.width = `${CROP_LAYOUT_W}px`;
+    frame.style.height = `${CROP_LAYOUT_H}px`;
+    frame.style.transformOrigin = "0 0";
+    // Black surround: the letterbox around a 16:9 player should read as
+    // video, not as page background (same choice as the direct-file player).
+    body.style.background = "#000";
+    // The frame is a lens, not a scrollable page: kill the inner scrollbars so
+    // a wheel/trackpad over the video cannot scroll the watch page. The scroll
+    // pin below would yank it back on every tick, and the crop visibly
+    // shuddered while scrolling because the measured player rect changed
+    // between scroll and the reset.
+    const innerStyle = doc.createElement("style");
+    innerStyle.textContent = "html, body { overflow: hidden !important; }";
+    doc.head.append(innerStyle);
+
+    // Walk open shadow roots too in case a player puts its <video> in one.
+    const scanVideo = (root: Document | ShadowRoot): HTMLVideoElement | null => {
+      const found = root.querySelector<HTMLVideoElement>("video");
+      if (found) return found;
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) {
+          const nested = scanVideo(el.shadowRoot);
+          if (nested) return nested;
+        }
+      }
+      return null;
+    };
+
+    /** The picture area: the actual <video> once mounted (the #bilibili-player
+     *  wrapper also holds the danmaku send bar below the picture, which is not
+     *  the "just the video" window), falling back to the wrapper. */
+    function targetRect(): DOMRect | null {
+      const el = scanVideo(doc) ?? doc.querySelector(selector);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width >= 50 && r.height >= 50 ? r : null;
+    }
+
+    let watchedVideo: HTMLVideoElement | null = null;
+
+    function currentDocument(): Document | null {
+      try {
+        return frame.contentDocument;
+      } catch {
+        return null;
+      }
+    }
+
+    function apply() {
+      // A navigation replaces contentDocument. The old ResizeObserver and
+      // settle timers would otherwise keep measuring the detached document and
+      // leave the crop stuck at 0×0.
+      if (!frame.isConnected || currentDocument() !== doc) {
+        observer.disconnect();
+        attrObserver.disconnect();
+        return;
+      }
+      const rect = targetRect();
+      if (!view || !rect) return;
+      // The box is absolutely positioned against the body's padding box; the
+      // crop target is the content box, below the title strip.
+      const head = parseFloat(getComputedStyle(body).paddingTop) || 0;
+      const bw = body.clientWidth;
+      const bh = body.clientHeight - head;
+      if (bw <= 0 || bh <= 0) return;
+      const scale = Math.min(bw / rect.width, bh / rect.height);
+      const w = rect.width * scale;
+      const h = rect.height * scale;
+      box.style.left = `${(bw - w) / 2}px`;
+      box.style.top = `${head + (bh - h) / 2}px`;
+      box.style.width = `${w}px`;
+      box.style.height = `${h}px`;
+      frame.style.transform = `scale(${scale})`;
+      frame.style.left = `${-rect.left * scale}px`;
+      frame.style.top = `${-rect.top * scale}px`;
+      // Follow the video's own box once it mounts (metadata can change the
+      // aspect); the wrapper's observer alone never sees the video resizing.
+      const vid = scanVideo(doc);
+      if (vid && vid !== watchedVideo) {
+        watchedVideo = vid;
+        attrObserver.observe(vid, { attributes: true, attributeFilter: ["style"] });
+      }
+    }
+
+    const observer = new ResizeObserver(apply);
+    observer.observe(body);
+    // The player's own JS re-sizes its box (inline style) as metadata arrives;
+    // watch that attribute so the crop follows the new aspect instead of
+    // waiting for a settle timer.
+    const attrObserver = new MutationObserver(apply);
+    const playerEl = doc.querySelector(selector);
+    if (playerEl) attrObserver.observe(playerEl, { attributes: true, attributeFilter: ["style"] });
+    if (view) {
+      // The window's wheel events are already swallowed by the preview chrome,
+      // but keep the framed page pinned to its top in case a key scrolls it —
+      // the crop math assumes the player sits at its unscrolled offset. The
+      // reset changes the player's rect, so re-apply the crop right after.
+      view.addEventListener(
+        "scroll",
+        () => {
+          if (view.scrollX !== 0 || view.scrollY !== 0) {
+            view.scrollTo(0, 0);
+            apply();
+          }
+        },
+        { passive: true },
+      );
+      view.addEventListener("resize", apply);
+    }
+    // The player re-sizes asynchronously as metadata arrives (a portrait clip
+    // flips the aspect), so re-measure a few times while it settles.
+    for (const ms of [200, 800, 2000, 5000]) {
+      setTimeout(() => {
+        if (frame.isConnected && currentDocument() === doc) apply();
+      }, ms);
+    }
+    apply();
+  }
+
+  function noticePipFailure(win: WindowInstance) {
+    noticeBar.show("preview.pipFailed", win.lastPointer.x, win.lastPointer.y);
+  }
+
+  /** Native video PiP: the floating window is the browser's. The in-page
+   *  preview collapses into the side bar while that PiP window is open (see
+   *  syncPipMini) and is restored when the user leaves PiP. */
+  async function toggleNativePip(win: WindowInstance) {
+    const el = win.videoEl;
+    if (!el) return;
+    try {
+      if (win.videoPipActive) {
+        // The video may be inside a same-origin preview frame: its own
+        // document owns the PiP session, so exit there.
+        await (el.ownerDocument ?? document).exitPictureInPicture();
+      } else {
+        clearClose(win);
+        await el.requestPictureInPicture();
+      }
+    } catch {
+      noticePipFailure(win);
+    }
+    syncHeaderButtons(win);
+  }
+
+  /** Whole-window Document PiP, for cross-origin players.
+   *
+   *  We cannot call PiP on a `<video>` inside another origin's iframe, but
+   *  Chromium lets us move the preview window itself into an always-on-top
+   *  document. Moving a frame across documents reloads it, so an embedded
+   *  player restarts once on the way out (and again on the way back); that is
+   *  the price of floating a player we do not own.
+   */
+  async function toggleDocPip(win: WindowInstance) {
+    if (win.docPipWindow) {
+      // Exiting through our own toggle puts the window back on the page
+      // (see restoreFromDocPip). Closing the floating PiP window any other
+      // way is the user dismissing it — that ends the preview instead.
+      win.docPipReturning = true;
+      win.docPipWindow.close();
+      return;
+    }
+    const api = documentPipApi();
+    if (!api?.requestWindow) {
+      noticePipFailure(win);
+      return;
+    }
+    try {
+      // Chrome's built-in "back to tab" button closes the PiP window exactly
+      // like its close control (same pagehide, no way to tell them apart), so
+      // hide it: our own PiP toggle is the explicit way back to the page.
+      const pip = await api.requestWindow({
+        width: 520,
+        height: 320,
+        disallowReturnToOpener: true,
+      });
+      if (win.closed) {
+        pip.close();
+        return;
+      }
+      win.docPipWindow = pip;
+      clearClose(win);
+      win.pipMiniAnchor = anchorOf(win);
+      const doc = pip.document;
+      doc.title = win.titleEl.textContent || "Prelook";
+      const style = doc.createElement("style");
+      style.textContent = `${PREVIEW_STYLE}\n${PIP_DOC_STYLE}`;
+      doc.head.append(style);
+      doc.body.className = "tp-pip-doc";
+      doc.body.dataset.tpTheme = themeIsDark() ? "dark" : "light";
+      // Escape is a close trigger in the main document, but the PiP document is
+      // a separate window whose key events never reach the host page.
+      doc.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !settings().closeOnEscape) return;
+        event.preventDefault();
+        closeWindow(win);
+      });
+      // Replace the host-viewport geometry with a full-bleed box. Only the
+      // geometry properties are touched: the window's inline custom properties
+      // (accent, surface, size tokens written by applyVisualVars) must survive,
+      // or the PiP window would lose the user's chosen theme.
+      const inline = win.root.style;
+      win.pipSavedStyle = {
+        left: inline.left,
+        top: inline.top,
+        right: inline.right,
+        width: inline.width,
+        height: inline.height,
+        transform: inline.transform,
+        opacity: inline.opacity,
+      };
+      inline.left = "0px";
+      inline.top = "0px";
+      inline.right = "auto";
+      inline.width = "100%";
+      inline.height = "100%";
+      inline.transform = "none";
+      inline.opacity = "1";
+      win.root.classList.add("tp-in-pip");
+      doc.body.append(win.root);
+      win.hovered = false;
+      syncOverlay();
+      pip.addEventListener("pagehide", () => restoreFromDocPip(win));
+      syncPipMini(win);
+      syncHeaderButtons(win);
+    } catch {
+      win.docPipWindow = null;
+      noticePipFailure(win);
+    }
+  }
+
+  /** Move the preview back into the page once its PiP window is gone — but
+   *  only when our own toggle button closed it. A PiP window the user closed
+   *  directly (its own close control) ends the preview: resurrecting a page
+   *  window after closing the floating one reads as the window "coming back". */
+  function restoreFromDocPip(win: WindowInstance) {
+    if (!win.docPipWindow) return;
+    const returning = win.docPipReturning === true;
+    win.docPipReturning = false;
+    win.docPipWindow = null;
+    win.root.classList.remove("tp-in-pip");
+    removeMiniBar(win);
+    if (win.closed || !returning) {
+      // Closed while floating: the close path had no element to animate in the
+      // host page. The PiP document is gone, so dropping the node is all that
+      // is left to do. Same for a dismissed PiP window — tear the preview down.
+      win.root.remove();
+      if (!win.closed) closeWindow(win, false);
+      return;
+    }
+    shadow.appendChild(win.root);
+    const saved = win.pipSavedStyle;
+    if (saved) {
+      const style = win.root.style;
+      style.left = saved.left;
+      style.top = saved.top;
+      style.right = saved.right;
+      style.width = saved.width;
+      style.height = saved.height;
+      style.transform = saved.transform;
+      style.opacity = saved.opacity;
+      win.pipSavedStyle = undefined;
+    }
+    place(win);
+    restack(win);
+    syncOverlay();
+    syncHeaderButtons(win);
+  }
+
+  function innerVideo(win: WindowInstance): HTMLVideoElement | null {
+    let doc: Document | null = null;
+    try {
+      doc = win.iframe?.contentDocument ?? null;
+    } catch {
+      return null;
+    }
+    if (!doc) return null;
+    // Bilibili's player is regular DOM behind #bilibili-player, but walk open
+    // shadow roots too in case a player puts its <video> in one.
+    const scan = (root: Document | ShadowRoot): HTMLVideoElement | null => {
+      const found = root.querySelector<HTMLVideoElement>("video");
+      if (found) return found;
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) {
+          const nested = scan(el.shadowRoot);
+          if (nested) return nested;
+        }
+      }
+      return null;
+    };
+    return scan(doc);
+  }
+
+  /** Track a `<video>` (direct file or a same-origin frame's player) for the
+   *  header's PiP state, binding the enter/leave listeners once per element. */
+  function bindVideoPip(win: WindowInstance, el: HTMLVideoElement) {
+    win.videoEl = el;
+    if (boundVideos.has(el)) return;
+    boundVideos.add(el);
+    el.addEventListener("enterpictureinpicture", () => {
+      if (win.videoEl !== el) return;
+      win.videoPipActive = true;
+      win.pipMiniAnchor ??= anchorOf(win);
+      syncPipMini(win);
+      syncHeaderButtons(win);
+    });
+    el.addEventListener("leavepictureinpicture", () => {
+      if (win.videoEl !== el) return;
+      win.videoPipActive = false;
+      syncPipMini(win);
+      restack(win);
+      syncHeaderButtons(win);
+    });
+  }
+
+  function togglePip(win: WindowInstance) {
+    const video = win.video;
+    if (!video || win.closed) return;
+    if (video.kind === "file") {
+      void toggleNativePip(win);
+      return;
+    }
+    // A same-origin watch page (bilibili on bilibili.com) exposes a real
+    // <video>: float THAT with the native video PiP. Moving the window into a
+    // Document PiP window makes the browser reload the frame (it is a
+    // cross-document move), which restarts and pauses the video — the native
+    // path never touches the iframe, so playback continues.
+    if (video.isolateSelector) {
+      const inner = innerVideo(win);
+      if (inner) {
+        bindVideoPip(win, inner);
+        void toggleNativePip(win);
+        return;
+      }
+    }
+    void toggleDocPip(win);
+  }
+
+  /** The resolved theme, for the standalone PiP document which has no
+   *  `data-tp-theme` host attribute to inherit. */
+  function themeIsDark(): boolean {
+    const theme = settings().theme;
+    if (theme === "light") return false;
+    if (theme === "dark") return true;
+    try {
+      return matchMedia("(prefers-color-scheme: dark)").matches;
+    } catch {
+      return false;
+    }
   }
 
   /** Recompute a window's cached "auto" accent and repaint with it. A no-op under
@@ -634,6 +1432,12 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
   }
 
   async function loadFlow(win: WindowInstance) {
+    // A video link is rendered from its URL alone: no fetch, no embed probe and
+    // no reader fallback (a player page read as an article is meaningless).
+    if (win.video) {
+      renderVideo(win, win.video);
+      return;
+    }
     // An inline translation has no page to embed at all — it renders the API
     // result, so it skips the whole fetch/embed decision tree.
     if (win.inlineTranslate) {
@@ -659,6 +1463,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     if (win.closed) return;
     win.fetchResult = reply;
     if (reply?.title) win.titleEl.textContent = reply.title;
+    updateMiniBarText(win);
     if (reply?.favicon) {
       win.faviconEl.src = reply.favicon;
       win.faviconEl.classList.remove("tp-hide");
@@ -700,20 +1505,25 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       existing.lastPointer = info.pointer;
       // Same as the creation path: a remembered box wins over the default
       // corner, so re-focusing does not teleport the window away from where
-      // the site's user left it.
-      if (settings().rememberWindowGeom && positionOf(existing) !== "sidebar") {
+      // the site's user left it. A window floating in PiP owns its own geometry.
+      if (
+        !existing.docPipWindow &&
+        settings().rememberWindowGeom &&
+        positionOf(existing) !== "sidebar"
+      ) {
         applyRememberedGeom(existing);
       }
       place(existing);
-      existing.root.style.zIndex = String(++zIndex);
+      restack(existing);
       keep(info.url);
       return;
     }
     const max = Math.max(1, deps.getMaxWindows());
     while (windows.filter((w) => !w.closed).length >= max) {
-      // Pinned windows are never evicted; if every window is pinned the new
-      // preview is skipped rather than dropping one the user asked to keep.
-      const victim = windows.find((w) => !w.closed && !w.pinned);
+      // Pinned windows are never evicted, and neither is one the user is
+      // watching in picture-in-picture; if every slot is one of those, the new
+      // preview is skipped rather than dropping something the user asked to keep.
+      const victim = windows.find((w) => !w.closed && !w.pinned && !pipActive(w));
       if (!victim) {
         noticeBar.show("preview.pinLimit", info.pointer.x, info.pointer.y, { max });
         return;
@@ -722,12 +1532,17 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     }
 
     const s = settings();
+    // Decide the media layout before any DOM exists: a video link never goes
+    // through the fetch / embed / reader decision tree (see loadFlow). The
+    // host page's hostname lets bilibili links on bilibili.com itself resolve
+    // to the real watch page, so the preview carries the login session (see
+    // parseVideoLink).
+    const video = s.videoPreview ? parseVideoLink(info.url, window.location.hostname) : null;
     const root = document.createElement("div");
     root.className = "tp-win";
     // Allows pulling keyboard focus off an embedded iframe and onto the window
     // chrome (see the mousedown handler below).
     root.tabIndex = -1;
-    root.style.zIndex = String(++zIndex);
     applyWindowTheme(root, windowPreset(s), windowAccent(s));
     root.style.setProperty("--tp-w", cssSize(s, s.sizeUnit === "px" ? s.widthPx : s.width));
     root.style.setProperty("--tp-h", cssSize(s, s.sizeUnit === "px" ? s.heightPx : s.height));
@@ -749,7 +1564,10 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     favicon.alt = "";
     const titleEl = document.createElement("span");
     titleEl.className = "tp-title";
-    titleEl.textContent = safeHostname(info.url);
+    // A known player gets its brand name ("YouTube") rather than the bare host;
+    // direct media files keep the hostname like every other preview.
+    titleEl.textContent =
+      video?.kind === "embed" ? video.site : safeHostname(info.url);
     const riskBadge = document.createElement("span");
     riskBadge.className = "tp-badge tp-risk";
     const readerBadge = document.createElement("span");
@@ -774,9 +1592,19 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     closeBtn.dataset.act = "close";
     closeBtn.type = "button";
     closeBtn.innerHTML = CLOSE_ICON;
+    // The PiP control exists only for video windows whose browser can actually
+    // float them — a permanently failing button would be worse than no button.
+    let pipBtn: HTMLButtonElement | undefined;
+    if (video && pipSupported(video)) {
+      pipBtn = document.createElement("button");
+      pipBtn.className = "tp-btn tp-pip-btn";
+      pipBtn.dataset.act = "pip";
+      pipBtn.type = "button";
+      pipBtn.innerHTML = PIP_ICON;
+    }
     headInfo.append(favicon, titleEl, riskBadge, readerBadge);
     headPin.append(pinBtn);
-    headActions.append(reloadBtn, openBtn, closeBtn);
+    headActions.append(...(pipBtn ? [pipBtn] : []), reloadBtn, openBtn, closeBtn);
     head.append(headInfo, headPin, headActions);
 
     const grip = document.createElement("div");
@@ -801,6 +1629,8 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       sidebar: info.sidebar,
       translate: info.translate === true,
       inlineTranslate: info.inlineTranslate,
+      video: video ?? undefined,
+      pipBtnEl: pipBtn,
       hovered: false,
       // Auto-pin is applied when a window is created, not to windows that are
       // already open: pinning everything on a settings change could hit the
@@ -835,8 +1665,12 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       },
       { passive: false },
     );
+    // Focus (chrome, reader pane or a focused iframe) is the stacking order:
+    // the CSS also lifts `.tp-win:focus-within` above its siblings, so even a
+    // click inside an already-focused iframe wins over a newer window.
+    root.addEventListener("focusin", () => restack(win));
     root.addEventListener("mousedown", () => {
-      root.style.zIndex = String(++zIndex);
+      restack(win);
       // Key events from a focused cross-origin iframe never reach the host
       // document, so Escape couldn't close it. Clicking the window chrome pulls
       // focus back to the root (the iframe itself never receives this event).
@@ -861,6 +1695,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       if (!btn) return;
       if (btn.dataset.act === "close") closeWindow(win);
       else if (btn.dataset.act === "pin") setPinned(win, !win.pinned);
+      else if (btn.dataset.act === "pip") togglePip(win);
       else if (btn.dataset.act === "reload") {
         // Re-runs fetch + render for this window: a fresh iframe navigation, or
         // a re-extract when the window is in reader mode.
@@ -868,6 +1703,11 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
           clearTimeout(win.loadTimer);
           win.loadTimer = undefined;
         }
+        // The old player may be in native PiP; removing it and forgetting the
+        // references lets the browser exit PiP before the new frame mounts.
+        win.videoEl = undefined;
+        win.videoPipActive = false;
+        win.iframe = undefined;
         setBodyContent(win, skeletonEl());
         void loadFlow(win);
       } else if (btn.dataset.act === "open") {
@@ -898,6 +1738,9 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       // while the pin/action groups stay free for their buttons.
       headInfo.style.cursor = "grab";
       headInfo.addEventListener("pointerdown", (e) => {
+        // The PiP document already owns the window geometry; dragging the bar
+        // there would write host-viewport pixels that make no sense on return.
+        if (win.docPipWindow) return;
         dragging = true;
         startX = e.clientX;
         startY = e.clientY;
@@ -966,6 +1809,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
 
     shadow.appendChild(root);
     windows.push(win);
+    restack(win);
     // A hand-placed box from an earlier visit to this site beats the generic
     // position/size settings — that is the whole point of remembering it.
     if (s.rememberWindowGeom && positionOf(win) !== "sidebar") applyRememberedGeom(win);
@@ -976,7 +1820,13 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     // this creation path records — and nothing records at all once the user
     // turned history off.
     if (s.historyEnabled) {
-      void recordHistory({ url: info.url, title: safeHostname(info.url), time: Date.now() });
+      // A known player has a recognisable name ("YouTube"); direct files only
+      // have their host, like any other preview.
+      void recordHistory({
+        url: info.url,
+        title: video?.kind === "embed" ? video.site : safeHostname(info.url),
+        time: Date.now(),
+      });
     }
     // Two frames: let the transparent state land before arming the fade.
     requestAnimationFrame(() => {
@@ -990,6 +1840,9 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     syncOverlay();
     if (!s.highlightLinks) highlight.link(null);
     for (const win of windows) {
+      // A window in a PiP document is laid out by that document; re-applying
+      // remembered host geometry here would fight its full-bleed box.
+      if (win.docPipWindow) continue;
       // A settings change re-places every window (the size/position settings may
       // have just changed), which would drop a hand-placed box. Re-apply the
       // remembered one so tweaking an unrelated setting does not disturb a
@@ -999,6 +1852,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
       place(win);
     }
     refreshTitlesAndBadges();
+    placePipMiniBars();
   }
 
   /** Power state changed (setting, battery or the OS preference): the two effects
@@ -1014,7 +1868,17 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
    *  (positions are computed in pixels and would otherwise drift off-screen). */
   function onViewportResize() {
     for (const win of windows) if (!win.manualPosition) place(win);
+    placePipMiniBars();
     highlight.place();
+  }
+  /** Clicking into an iframe does not bubble pointer events into this document.
+   *  The frame's own focus event normally lifts its window; re-check after the
+   *  window blur as a fallback for focus changes the event order can hide. */
+  function onWindowBlur() {
+    setTimeout(() => {
+      const win = focusedWindow();
+      if (win) restack(win);
+    }, 0);
   }
   /** Scrolling moves the link under a still pointer: follow it. Windows stay
    *  where they were — a preview you are reading must not scroll away. */
@@ -1024,6 +1888,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
   }
   window.addEventListener("resize", onViewportResize);
   window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("blur", onWindowBlur);
 
   /** Escape is one of the configurable close triggers (see "Close triggers"
    *  in settings): capture phase so the page's own handlers do not swallow it
@@ -1043,6 +1908,7 @@ export function createPreviewSystem(deps: PreviewDeps, shadow: ShadowRoot): Prev
     window.removeEventListener("resize", onViewportResize);
     window.removeEventListener("scroll", onScroll, { capture: true });
     window.removeEventListener("keydown", onKeydown, true);
+    window.removeEventListener("blur", onWindowBlur);
     noticeBar.clear();
     for (const win of [...windows]) {
       if (win.fadeTimer) clearTimeout(win.fadeTimer);
@@ -1085,4 +1951,24 @@ function safeHostname(url: string): string {
   } catch {
     return url;
   }
+}
+
+/** Vertical mini bar height used for stacking until layout reports the real one. */
+const MINI_BAR_FALLBACK_H = 180;
+
+/** Black or white ink for a coloured surface, picked by WCAG relative
+ *  luminance so a light custom bar colour still keeps its label readable. */
+function contrastInk(color: string): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match?.[1]) return "#fff";
+  const value = parseInt(match[1], 16);
+  const channel = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const r = channel((value >> 16) & 255);
+  const g = channel((value >> 8) & 255);
+  const b = channel(value & 255);
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.52 ? "#10203a" : "#fff";
 }

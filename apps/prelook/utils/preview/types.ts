@@ -2,6 +2,7 @@ import type { I18n } from "@/utils/i18n";
 import type { PowerState } from "@/utils/power";
 import type { RiskReason } from "@/utils/safety";
 import type { PrelookSettings } from "@/utils/storage";
+import type { VideoSource } from "@/utils/video";
 
 export interface AnchorInfo {
   url: string;
@@ -31,6 +32,17 @@ export interface FetchReply {
   title?: string;
   favicon?: string;
   html?: string;
+}
+
+/** Inline geometry of a window before it moved into a PiP document. */
+export interface PipSavedStyle {
+  left: string;
+  top: string;
+  right: string;
+  width: string;
+  height: string;
+  transform: string;
+  opacity: string;
 }
 
 export interface WindowInstance {
@@ -71,6 +83,30 @@ export interface WindowInstance {
   autoAccent?: string | null;
   /** Pinned windows survive pointer release and are never evicted */
   pinned: boolean;
+  /** Video link this window renders as a player; absent for ordinary pages */
+  video?: VideoSource;
+  /** Our own `<video>` for direct media files (absent for embedded players) */
+  videoEl?: HTMLVideoElement;
+  /** The native video PiP window is showing this element. Tracked from the
+   *  element's own events because `document.pictureInPictureElement` reports
+   *  the shadow *host* for a video inside the shadow root — comparing it with
+   *  the element itself would always say "not in PiP". */
+  videoPipActive?: boolean;
+  /** Header picture-in-picture control, present only when the browser can
+   *  actually open one for this kind of video */
+  pipBtnEl?: HTMLButtonElement;
+  /** Document Picture-in-Picture window currently hosting this preview */
+  docPipWindow?: Window | null;
+  /** Set while our own PiP toggle is closing the PiP window: `pagehide` then
+   *  returns the preview to the page. Otherwise a PiP window the user closed
+   *  directly ends the preview (see restoreFromDocPip). */
+  docPipReturning?: boolean;
+  /** Inline geometry saved before the root moved into the PiP document */
+  pipSavedStyle?: PipSavedStyle;
+  /** Side-docked stand-in shown while this window's media floats in PiP */
+  pipMiniEl?: HTMLButtonElement;
+  /** Viewport point the mini bar hugs: the window centre when PiP began */
+  pipMiniAnchor?: { x: number; y: number };
   pinBtnEl: HTMLButtonElement;
   reloadBtnEl: HTMLButtonElement;
   openBtnEl: HTMLButtonElement;

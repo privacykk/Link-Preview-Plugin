@@ -1,0 +1,186 @@
+<!doctype html>
+<html>
+  <head><meta charset="UTF-8" /><title>Prelook focus/PiP repro</title></head>
+  <body>
+    <p><a id="a1" href="https://example.com/one.mp4">one</a> <a id="a2" href="https://example.com/two.mp4">two</a> <a id="a3" href="https://example.com/article">three</a></p>
+    <pre id="log"></pre>
+    <script>
+      window.__log = (m) => {
+        document.getElementById('log').textContent += m + "\n";
+        console.log('[repro]', m);
+      };
+      const log = window.__log;
+      window.__results = [];
+      window.__check = (name, ok, extra = '') => {
+        window.__results.push({ name, ok, extra });
+        log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? ' — ' + extra : ''));
+      };
+      const store = {
+        // The content script reads this through @wxt-dev/storage; enabling the
+        // short hover delay is all this harness needs.
+        prelook_settings: {
+          enabled: true,
+          hoverDelayMs: 100,
+          closeOnMouseLeave: false,
+          videoPreview: true,
+          historyEnabled: false,
+          warnDangerous: false,
+          enabledSites: [],
+          siteRuleMode: 'off',
+        },
+      };
+      const listeners = [];
+      const area = {
+        get: (k, cb) => {
+          const out = {};
+          for (const key of Array.isArray(k) ? k : [k]) out[key] = store[key];
+          if (cb) cb(out);
+          return Promise.resolve(out);
+        },
+        set: (obj, cb) => { Object.assign(store, obj); if (cb) cb(); return Promise.resolve(); },
+        remove: (k, cb) => { if (cb) cb(); return Promise.resolve(); },
+        onChanged: { addListener: (fn) => listeners.push(fn), removeListener: () => {} },
+      };
+      let MESSAGES = {};
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', '../.output/chrome-mv3/_locales/zh_CN/messages.json', false);
+        xhr.send();
+        MESSAGES = JSON.parse(xhr.responseText);
+      } catch (e) { console.warn('locale file unavailable', e); }
+      globalThis.chrome = {
+        i18n: {
+          getUILanguage: () => 'zh-CN',
+          getMessage: (name, subs) => {
+            const msg = MESSAGES[name];
+            if (!msg) return '';
+            const list = Array.isArray(subs) ? subs : [subs];
+            return msg.message.replace(/\$(\d+)/g, (_, i) => String(list[Number(i) - 1] ?? ''));
+          },
+        },
+        runtime: {
+          id: 'repro-extension-id',
+          getURL: (p) => p,
+          lastError: undefined,
+          onMessage: { addListener: () => {}, hasListener: () => false },
+          connect: () => ({
+            postMessage: () => {},
+            disconnect: () => {},
+            onMessage: { addListener: () => {} },
+            onDisconnect: { addListener: () => {} },
+          }),
+          onConnect: { addListener: () => {} },
+          sendMessage: (msg) => {
+            if (msg.type === 'prelook:fetch') {
+              return Promise.resolve({ ok: true, canEmbed: true, finalUrl: msg.url, title: 'Example', html: '<html><body>hi</body></html>' });
+            }
+            return Promise.resolve({ ok: true });
+          },
+        },
+        storage: {
+          local: area,
+          session: area,
+          onChanged: { addListener: (fn) => listeners.push(fn), removeListener: () => {} },
+        },
+        tabs: { create: () => Promise.resolve({ id: 1 }), query: () => Promise.resolve([]) },
+      };
+
+      // A fake native PiP session: enough for the preview system's enter/leave
+      // wiring. The window itself never actually floats in headless Chrome.
+      let pipVideo = null;
+      // The test media URLs are not real files: stub the src setter so no
+      // network fetch (and no error event swapping the player for an error
+      // card) happens. PiP is faked below anyway.
+      Object.defineProperty(HTMLVideoElement.prototype, 'src', {
+        configurable: true,
+        get() { return this.dataset.src || ''; },
+        set(value) { this.dataset.src = value; },
+      });
+      HTMLVideoElement.prototype.requestPictureInPicture = function () {
+        pipVideo = this;
+        setTimeout(() => this.dispatchEvent(new Event('enterpictureinpicture')), 0);
+        return Promise.resolve({});
+      };
+      document.exitPictureInPicture = function () {
+        const v = pipVideo;
+        pipVideo = null;
+        if (v) setTimeout(() => v.dispatchEvent(new Event('leavepictureinpicture')), 0);
+        return Promise.resolve();
+      };
+      // The test media URLs are not real files; keep the error handler from
+      // swapping the player for the error card (which would remove PiP).
+      document.addEventListener('error', (e) => e.stopImmediatePropagation(), true);
+      window.addEventListener('error', (e) => log('WINDOW ERROR: ' + e.message));
+      window.addEventListener('unhandledrejection', (e) => log('UNHANDLED REJECTION: ' + (e.reason?.message ?? e.reason)));
+    </script>
+    <script src="../.output/chrome-mv3/content-scripts/content.js"></script>
+    <script>
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const hover = (a) => a.dispatchEvent(new PointerEvent('pointerover', {
+        bubbles: true, composed: true, clientX: 50, clientY: 50, pointerId: 1, isPrimary: true,
+      }));
+      const wins = () => [...(document.querySelector('prelook-ui')?.shadowRoot?.querySelectorAll('.tp-win') ?? [])];
+      const z = (el) => Number(getComputedStyle(el).zIndex);
+      (async () => {
+        await sleep(600);
+        const a1 = document.getElementById('a1');
+        const a2 = document.getElementById('a2');
+        hover(a1);
+        await sleep(350);
+        hover(a2);
+        await sleep(350);
+        let w = wins();
+        window.__check('two preview windows opened', w.length === 2, 'count=' + w.length);
+        if (w.length !== 2) return;
+
+        // A newer window is above; focusing the older one must lift it.
+        w[0].querySelector('video').focus();
+        await sleep(50);
+        window.__check('focus lifts the older window above the newer one', z(w[0]) > z(w[1]), `z0=${z(w[0])} z1=${z(w[1])}`);
+        w[1].focus();
+        await sleep(50);
+        window.__check('focus on the newer window lifts it back', z(w[1]) > z(w[0]), `z0=${z(w[0])} z1=${z(w[1])}`);
+
+        // PiP control: clicking it hides the window and shows the side bar.
+        const pipBtn = w[0].querySelector('[data-act="pip"]');
+        window.__check('PiP control exists', !!pipBtn);
+        if (pipBtn) {
+          pipBtn.click();
+          await sleep(80);
+          const root = document.querySelector('prelook-ui').shadowRoot;
+          const bar = root.querySelector('.tp-mini');
+          window.__check('native PiP collapses the preview window', w[0].classList.contains('tp-pip-hidden'));
+          window.__check('native PiP shows the side bar', !!bar, bar?.dataset.side ?? '');
+          if (bar && !new URLSearchParams(location.search).has('keep')) {
+            bar.click();
+            await sleep(80);
+            window.__check('clicking the bar exits PiP and restores the window', !w[0].classList.contains('tp-pip-hidden') && !root.querySelector('.tp-mini'));
+          }
+        }
+        // An ordinary page preview frames an iframe; focusing that frame (the
+        // real Bilibili case) must lift its window just like a direct video.
+        hover(document.getElementById('a3'));
+        await sleep(350);
+        w = wins();
+        window.__check('third (iframe) preview opened', w.length === 3, 'count=' + w.length);
+        if (w.length === 3) {
+          const frame = w[2].querySelector('iframe');
+          window.__check('ordinary preview rendered an iframe', !!frame);
+          if (frame) {
+            w[1].querySelector('video').focus();
+            await sleep(50);
+            frame.focus();
+            await sleep(50);
+            window.__check('focusing an iframe lifts its older window', z(w[2]) > z(w[1]), `z1=${z(w[1])} z2=${z(w[2])}`);
+          }
+        }
+        const passed = window.__results.filter((r) => r.ok).length;
+        log(`SUMMARY ${passed}/${window.__results.length}`);
+        const summary = document.createElement('div');
+        summary.id = 'summary';
+        summary.textContent = `SUMMARY ${passed}/${window.__results.length}`;
+        document.body.appendChild(summary);
+      })();
+    </script>
+  </body>
+</html>
